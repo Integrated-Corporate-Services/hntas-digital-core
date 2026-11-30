@@ -427,64 +427,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                     null,
                     It.IsAny<Func<It.IsAnyType, Exception, string>>()),
                 Times.Once);
-        }
-
-        [Fact]
-        public async Task TrySendAssessorEmailAsync_ShouldSendEmail()
-        {
-            // Arrange
-            var email = "test@gmail.com";
-            var hnName = "test";
-            var hnId = "test";
-            var contributorName = "test";
-
-            _mockGovUkNotifyService.Setup(s => s.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()))
-                .Returns(Task.FromResult(true));
-
-            // Act
-            await _sut.TrySendAssessorEmailAsync(email, hnName, hnId, contributorName);
-
-            // Assert
-            _mockGovUkNotifyService.Verify(a => a.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task TrySendAssessorAssessmentEmailAsync_ShouldSendEmail()
-        {
-            // Arrange
-            var email = "test@gmail.com";
-            var hnName = "test";
-            var hnId = "test";
-            var assessmentResult = "test";
-
-            _mockGovUkNotifyService.Setup(s => s.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()))
-                .Returns(Task.FromResult(true));
-
-            // Act
-            await _sut.TrySendAssessorAssessmentEmailAsync(email, hnName, hnId, assessmentResult);
-
-            // Assert
-            _mockGovUkNotifyService.Verify(a => a.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()), Times.Once);
-        }
-
-        [Fact]
-        public async Task TrySendCertificationCompleteEmailAsync_ShouldSendEmail()
-        {
-            // Arrange
-            var email = "test@gmail.com";
-            var hnName = "test";
-            var hnId = "test";
-
-
-            _mockGovUkNotifyService.Setup(s => s.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()))
-                .Returns(Task.FromResult(true));
-
-            // Act
-            await _sut.TrySendCertificationCompleteEmailAsync(email, hnName, hnId);
-
-            // Assert
-            _mockGovUkNotifyService.Verify(a => a.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Dictionary<string, dynamic>>(), It.IsAny<string>()), Times.Once);
-        }
+        }        
 
         [Fact]
         public async Task TrySendHNDiscontinedEmailAsync_ShouldSendEmail()

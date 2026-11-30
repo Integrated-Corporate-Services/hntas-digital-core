@@ -475,6 +475,7 @@ namespace HNTAS.Core.Api.Controllers
 
                 request.EnergyCentrePlantData?.EnergyCentreStatus = NetworkDetailsStatus.Complete;
 
+                _logger.LogInformation("UpdateEnergyCentrePlantData request received for HnId: {HnId}, ElementId: {ElementId}", request.HnId.ToSafeLog(), request.ElementId.ToSafeLog());
                 var updatedHeatNetwork = await _hnService.UpdateEnergyCentrePlantDataAsync(
                     request.HnId,
                     request.ElementId,
@@ -482,8 +483,8 @@ namespace HNTAS.Core.Api.Controllers
 
                 if (updatedHeatNetwork == null)
                 {
-                    _logger.LogInformation("No element found");
-                    return NotFound($"No element found");
+                    _logger.LogInformation("No element found for HnId: {HnId}, ElementId: {ElementId}", request.HnId.ToSafeLog(), request.ElementId.ToSafeLog());
+                    return NotFound($"No element found for HnId '{request.HnId}' and ElementId '{request.ElementId}'.");
                 }
 
                 _logger.LogInformation("Updated EnergyCentrePlantData for HnId: {HnId}", request.HnId.ToSafeLog());

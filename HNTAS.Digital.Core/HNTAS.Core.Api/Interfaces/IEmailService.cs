@@ -10,10 +10,7 @@ namespace HNTAS.Core.Api.Interfaces
         Task TrySendOrgUpdatedEmailAsync(string fullName, string userEmail, string oldNameAndAddress, string newNameAndAddress);
         Task TrySendHeatNetworkRegistrationEmailAsync(string userEmail, string fullName, string hnId, string hnName, string orgName);
         Task TrySendHeatNetworkInvitationEmailAsync(Invitation invitation, string token, string heatNetworkName, string organisationName);
-        Task TrySendOrganisationInvitationEmailAsync(Invitation invitation, string token, string organisationName, string inviterName);
-        Task TrySendAssessorEmailAsync(string emailAddress, string hnName, string hnId, string contributorName);
-        Task TrySendAssessorAssessmentEmailAsync(string emailAddress, string hnName, string hnId, string assessmentResult);
-        Task TrySendCertificationCompleteEmailAsync(string emailAddress, string hnName, string hnId);
+        Task TrySendOrganisationInvitationEmailAsync(Invitation invitation, string token, string organisationName, string inviterName);        
         Task TrySendHNDiscontinedEmailAsync(User userToUpdate, string name, ContributorRole contributorRole);
         Task TrySendOfgemDataForExistingOrgOrRpEmailAsync(OfgemDataModelForNotification ofgemData);
         Task TrySendOfgemDataForNewRpEmailAsync(OfgemDataModelForNotification ofgemData);

@@ -245,6 +245,13 @@ namespace HNTAS.Core.Api.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<HeatNetworkResponse>> AddHeatNetwork([FromBody] HeatNetwork heatNetworkDetails)
         {
+
+            _logger.LogInformation(
+                "Heat network registration request received. Name={Name}, OrgId={OrgId}, CreatedBy={CreatedBy}",
+                heatNetworkDetails.Name.ToSafeLog(),
+                heatNetworkDetails.OrgId.ToSafeLog(),
+                heatNetworkDetails.CreatedBy.ToSafeLog());
+
             try
             {
                 // Create new heat network
@@ -305,12 +312,25 @@ namespace HNTAS.Core.Api.Controllers
                 string fullName = user.FullName;
                 string hnId = heatNetworkDetails.HnId;
                 string hnName = heatNetworkDetails.Name;
+
+                _logger.LogInformation(
+                    "Heat network created successfully. HnId={HnId}. Sending confirmation email.",
+                    heatNetworkDetails.HnId.ToSafeLog());
                 await _emailService.TrySendHeatNetworkRegistrationEmailAsync(userEmail, fullName, hnId, hnName, oranisationName );
+
                 await NotificationHistoryForAddingHeatNetwork(heatNetworkDetails, user);
                 return CreatedAtAction(nameof(AddHeatNetwork), new { id = heatNetworkDetails.Id }, heatNetworkDetails);
             }
             catch (Exception ex)
             {
+                _logger.LogError(
+                   ex,
+                   "Error creating heat network. HnId={HnId}, Name={Name}, OrgId={OrgId}, CreatedBy={CreatedBy}",
+                   heatNetworkDetails?.HnId.ToSafeLog(),
+                   heatNetworkDetails?.Name.ToSafeLog(),
+                   heatNetworkDetails?.OrgId.ToSafeLog(),
+                   heatNetworkDetails?.CreatedBy.ToSafeLog());
+
                 return StatusCode(StatusCodes.Status500InternalServerError, new ProblemDetails
                 {
                     Status = StatusCodes.Status500InternalServerError,
@@ -455,6 +475,7 @@ namespace HNTAS.Core.Api.Controllers
 
                 request.EnergyCentrePlantData?.EnergyCentreStatus = NetworkDetailsStatus.Complete;
 
+                _logger.LogInformation("UpdateEnergyCentrePlantData request received for HnId: {HnId}, ElementId: {ElementId}", request.HnId.ToSafeLog(), request.ElementId.ToSafeLog());
                 var updatedHeatNetwork = await _hnService.UpdateEnergyCentrePlantDataAsync(
                     request.HnId,
                     request.ElementId,
@@ -462,8 +483,8 @@ namespace HNTAS.Core.Api.Controllers
 
                 if (updatedHeatNetwork == null)
                 {
-                    _logger.LogInformation("No element found");
-                    return NotFound($"No element found");
+                    _logger.LogInformation("No element found for HnId: {HnId}, ElementId: {ElementId}", request.HnId.ToSafeLog(), request.ElementId.ToSafeLog());
+                    return NotFound($"No element found for HnId '{request.HnId}' and ElementId '{request.ElementId}'.");
                 }
 
                 _logger.LogInformation("Updated EnergyCentrePlantData for HnId: {HnId}", request.HnId.ToSafeLog());
@@ -479,37 +500,50 @@ namespace HNTAS.Core.Api.Controllers
 
         private async Task NotificationHistoryForAddingHeatNetwork(HeatNetwork heatNetwork, UserDetailsResult user)
         {
-            UserRole userRole;
-            var orgId = string.Empty;
-            if (user.Roles!.Contains(UserRole.ResponsibleParty))
-            {
-                userRole = UserRole.ResponsibleParty;
-                orgId = user.Organisation?.OrgId!;
-            }
-            else
-            {
-                userRole = UserRole.NetworkManager;
-                orgId = user.ActiveContributingOrgId!;
-            }
-            var actorIds = new List<string>() { user.Id };
+            ArgumentNullException.ThrowIfNull(heatNetwork);
+            ArgumentNullException.ThrowIfNull(user);
+
+            var isResponsibleParty =
+                user.Roles?.Contains(UserRole.ResponsibleParty) == true;
+
+            var userRole = isResponsibleParty
+                ? UserRole.ResponsibleParty
+                : UserRole.NetworkManager;
+
+            var orgId = isResponsibleParty
+                ? user.Organisation?.OrgId ?? string.Empty
+                : user.ActiveContributingOrgId ?? string.Empty;
+
+            var actorIds = new List<string> { user.Id };
             var eligibleRoles = new List<string>();
+
             var description = $"{heatNetwork.HnId} - {heatNetwork.Name} registered";
+
             var notificationType = NotificationHistoryType.NA;
             var subject = NotificationHistorySubjects.NewBuildNetworkRegistered;
-            if (userRole == UserRole.ResponsibleParty)
+
+            if (isResponsibleParty)
             {
                 eligibleRoles.Add(UserRole.ResponsibleParty.ToString());
                 notificationType = NotificationHistoryType.RpRegistersHeatNetwork;
             }
             else
             {
-                var invitation = await _invitationService.GetByInvitedEmailAndOrgAsync(user.EmailId!, orgId);
+                var invitation = await _invitationService
+                    .GetByInvitedEmailAndOrgAsync(user.EmailId!, orgId);
+
                 if (invitation != null)
+                {
                     actorIds.Add(invitation.InviterUserId);
+                }
+
                 eligibleRoles.Add(UserRole.ResponsibleParty.ToString());
                 eligibleRoles.Add(UserRole.NetworkManager.ToString());
-                notificationType = NotificationHistoryType.NetworkManagerRegistersHeatNetwork;
+
+                notificationType =
+                    NotificationHistoryType.NetworkManagerRegistersHeatNetwork;
             }
+
             var notificationHistory = new NotificationHistory
             {
                 NotificationType = notificationType,
@@ -524,8 +558,20 @@ namespace HNTAS.Core.Api.Controllers
                 OrgId = orgId
             };
 
+            _logger.LogInformation(
+                "Creating notification history. Type={NotificationType}, HeatNetworkId={HeatNetworkId}, UserId={UserId}, OrgId={OrgId}",
+                notificationType,
+                heatNetwork.HnId.ToSafeLog(),
+                user.Id.ToSafeLog(),
+                orgId.ToSafeLog());
+
             await _notificationHistoryService.CreateAsync(notificationHistory);
-        }        
+
+            _logger.LogInformation(
+                "Notification history created. Type={NotificationType}, HeatNetworkId={HeatNetworkId}",
+                notificationType,
+                heatNetwork.HnId.ToSafeLog());
+        }
 
         public static string GetNetworkElementLabelByElementType(HeatNetworkElementType elementType)
         {

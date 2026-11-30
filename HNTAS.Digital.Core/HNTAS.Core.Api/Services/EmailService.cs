@@ -27,19 +27,7 @@ namespace HNTAS.Core.Api.Services
             _notificationSettings = options?.Value;
             _hntasServiceSettings = hntasServiceOptions?.Value;
             _webBaseUrl = Environment.GetEnvironmentVariable("WEB_BASE_URL") ?? throw new InvalidOperationException("Web API URL is not configured. Set WEB_BASE_URL environment variable ");
-        }
-
-        private static string MaskEmail(string email)
-        {
-            if (string.IsNullOrWhiteSpace(email) || !email.Contains("@"))
-                return "[redacted]";
-            var parts = email.Split('@');
-            var local = parts[0];
-            var domain = parts[1];
-            if (local.Length < 2)
-                return $"* Hidden *@{domain}";
-            return $"{local[0]}*****@{domain}";
-        }
+        }        
 
         public async Task TrySendOrgCreatedEmailAsync(User user, Organisation organization)
         {
@@ -69,9 +57,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Email sent successfully to {MaskedEmail} for user {UserId}", MaskEmail(user.EmailId), user.Id);
+                _logger.LogInformation("Email sent successfully for user {UserId}", user.Id.ToSafeLog());
             else
-                _logger.LogWarning("Email failed to send to {EmailId} for user {UserId}", user.EmailId, user.Id);
+                _logger.LogWarning("Email failed to send for user {UserId}", user.Id.ToSafeLog());
         }
 
 
@@ -92,9 +80,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Organisation-updated email sent successfully to {User}.", fullName);
+                _logger.LogInformation("Organisation-updated email sent successfully for user {User}.", fullName.ToSafeLog());
             else
-                _logger.LogWarning("Organisation-updated email failed to send to {User}", fullName);
+                _logger.LogWarning("Organisation-updated email failed to send for user {User}.", fullName.ToSafeLog());
         }
 
         public async Task TrySendHeatNetworkRegistrationEmailAsync(string userEmail, string fullName, string hnId, string hnName, string orgName)
@@ -115,9 +103,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Heat network registered email sent successfully to {EmailId}.", MaskEmail(userEmail));
+                _logger.LogInformation("Heat network registered email sent successfully for {OrganisationName} and {HeatNetworkName}.", orgName.ToSafeLog(), hnName.ToSafeLog());
             else
-                _logger.LogWarning("Heat network registered email failed to send to {EmailId}.", MaskEmail(userEmail));
+                _logger.LogWarning("Heat network registered email failed to send for {OrganisationName} and {HeatNetworkName}.", orgName.ToSafeLog(), hnName.ToSafeLog());
         }
 
         // --- Private Helper Method ---
@@ -146,9 +134,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Email sent successfully to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogInformation("Email sent successfully for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
             else
-                _logger.LogWarning("Email failed to send to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogWarning("Email failed to send for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
         }
 
         public async Task TrySendOrganisationInvitationEmailAsync(Invitation invitation, string token, string organisationName, string inviterName)
@@ -173,61 +161,18 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Email sent successfully to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogInformation("Email sent successfully for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
             else
-                _logger.LogWarning("Email failed to send to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
-        }
-
-        public async Task TrySendAssessorEmailAsync(string emailAddress, string hnName, string hnId, string contributorName)
-        {
-
-            var emailSent = await _govUkNotifyService.SendEmailAsync(
-            emailAddress,
-            _notificationSettings.AssessorNotificationTemplatedId,
-                new Dictionary<string, dynamic>
-                {
-                    { "stage_number",string.Empty},
-                    { "stage_name",string.Empty },
-                    { "hn_name",hnName },
-                    { "hn_id", hnId },
-                    { "contributor_name", contributorName },
-                }
-            );
-        }
-
-        public async Task TrySendAssessorAssessmentEmailAsync(string emailAddress, string hnName, string hnId, string assessmentResult)
-        {
-
-            var emailSent = await _govUkNotifyService.SendEmailAsync(
-            emailAddress,
-            _notificationSettings.AssessmentCompleteNotificationTemplatedId,
-                new Dictionary<string, dynamic>
-                {
-                    { "stage_number",string.Empty},
-                    { "stage_name",string.Empty },
-                    { "hn_name",hnName },
-                    { "hn_id", hnId },
-                    { "assessment_result", assessmentResult },
-                }
-            );
-        }
-
-        public async Task TrySendCertificationCompleteEmailAsync(string emailAddress, string hnName, string hnId)
-        {
-
-            var emailSent = await _govUkNotifyService.SendEmailAsync(
-            emailAddress,
-            _notificationSettings.CertificationCompleteNotificationTemplatedId,
-                new Dictionary<string, dynamic>
-                {
-                    { "hn_name",hnName },
-                    { "hn_id", hnId },
-                }
-            );
-        }
+                _logger.LogWarning("Email failed to send for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
+        }        
 
         public async Task TrySendHNDiscontinedEmailAsync(User userToUpdate, string hnName, ContributorRole contributorRole)
         {
+            if (userToUpdate == null || string.IsNullOrWhiteSpace(userToUpdate.EmailId))
+            {
+                _logger.LogInformation("Skipping email: missing User or EmailId for user {UserId}", userToUpdate?.Id.ToSafeLog());
+                return;
+            }
             var emailSent = await _govUkNotifyService.SendEmailAsync(
            userToUpdate.EmailId,
            _notificationSettings.ContributorHeatNetworkDiscontinuedTemplatedId,
@@ -238,10 +183,20 @@ namespace HNTAS.Core.Api.Services
                     { "hn_role", contributorRole.GetDescription() },
                }
            );
+
+            if (emailSent)
+                _logger.LogInformation("Email sent successfully for user {UserId}", userToUpdate.Id.ToSafeLog());
+            else
+                _logger.LogWarning("Email failed to send for user {UserId}", userToUpdate.Id.ToSafeLog());
         }
 
         public async Task TrySendOfgemDataForExistingOrgOrRpEmailAsync(OfgemDataModelForNotification ofgemData)
         {
+            if (ofgemData == null || string.IsNullOrWhiteSpace(ofgemData.UserEmailId))
+            {
+                _logger.LogInformation("Skipping email: missing OfgemData or UserEmailId for organisation {OrganisationId}", ofgemData?.OrganisationId.ToSafeLog());
+                return;
+            }
             var hnIds = ofgemData.HeatNetworkIds;
             string formatedHnIds = hnIds != null && hnIds.Count > 1
                 ? string.Join(Environment.NewLine, hnIds.Select(i => $"* {i}"))
@@ -258,10 +213,20 @@ namespace HNTAS.Core.Api.Services
                     { "hntas-digital-link", startUrl }
                }
            );
+
+            if (emailSent)
+                _logger.LogInformation("Email sent successfully for org {OrganisationId}", ofgemData.OrganisationId.ToSafeLog());
+            else
+                _logger.LogWarning("Email failed to send for org {OrganisationId}", ofgemData.OrganisationId.ToSafeLog());
         }
 
         public async Task TrySendOfgemDataForNewRpEmailAsync(OfgemDataModelForNotification ofgemData)
         {
+            if (ofgemData == null || string.IsNullOrWhiteSpace(ofgemData.UserEmailId))
+            {
+                _logger.LogInformation("Skipping email: missing OfgemData or UserEmailId for organisation {OrganisationId}", ofgemData?.OrganisationId.ToSafeLog());
+                return;
+            }
             var hnIds = ofgemData.HeatNetworkIds;
             string formatedHnIds = hnIds != null && hnIds.Count > 1
                 ? string.Join(Environment.NewLine, hnIds.Select(i => $"* {i}"))
@@ -278,6 +243,11 @@ namespace HNTAS.Core.Api.Services
                     { "hntas-digital-link", startUrl }
                }
            );
+
+            if (emailSent)
+                _logger.LogInformation("Email sent successfully for org {OrganisationId}", ofgemData.OrganisationId.ToSafeLog());
+            else
+                _logger.LogWarning("Email failed to send for org {OrganisationId}", ofgemData.OrganisationId.ToSafeLog());
         }
 
         public async Task TrySendRejectionInvitationEmailAsync(Invitation invitation, string inviter_full_name, string inviterEmail, string invited_org_name)
@@ -302,9 +272,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Email sent successfully to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogInformation("Email sent successfully for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
             else
-                _logger.LogWarning("Email failed to send to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogWarning("Email failed to send for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
         }
 
         public async Task TrySendNetworkManagerAcceptedToRPEmailAsync(Invitation invitation, string inviter_full_name, string inviter_emailId, string orgName)
@@ -327,9 +297,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Email sent successfully to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogInformation("Email sent successfully for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
             else
-                _logger.LogWarning("Email failed to send to {EmailId} for InviterUserId {UserId}", MaskEmail(invitation.InvitedEmail), invitation.InviterUserId);
+                _logger.LogWarning("Email failed to send for InviterUserId {UserId}", invitation.InviterUserId.ToSafeLog());
         }
     }
 }

@@ -414,7 +414,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 x => x.Log(
                     LogLevel.Error,
                     It.IsAny<EventId>(),
-                    It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Failed to save Assessor Assigned for HN ID")),
+                    It.Is<It.IsAnyType>((v, t) => v.ToString().Contains("Failed to save Assessor Assigned for HNId")),
                     It.IsAny<Exception>(),
                     It.Is<Func<It.IsAnyType, Exception, string>>((v, t) => true)),
                 Times.Once);

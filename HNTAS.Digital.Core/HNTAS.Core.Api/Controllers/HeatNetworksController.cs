@@ -248,9 +248,9 @@ namespace HNTAS.Core.Api.Controllers
 
             _logger.LogInformation(
                 "Heat network registration request received. Name={Name}, OrgId={OrgId}, CreatedBy={CreatedBy}",
-                heatNetworkDetails.Name,
-                heatNetworkDetails.OrgId,
-                heatNetworkDetails.CreatedBy);
+                heatNetworkDetails.Name.ToSafeLog(),
+                heatNetworkDetails.OrgId.ToSafeLog(),
+                heatNetworkDetails.CreatedBy.ToSafeLog());
 
             try
             {
@@ -315,7 +315,7 @@ namespace HNTAS.Core.Api.Controllers
 
                 _logger.LogInformation(
                     "Heat network created successfully. HnId={HnId}. Sending confirmation email.",
-                    heatNetworkDetails.HnId);
+                    heatNetworkDetails.HnId.ToSafeLog());
                 await _emailService.TrySendHeatNetworkRegistrationEmailAsync(userEmail, fullName, hnId, hnName, oranisationName );
 
                 await NotificationHistoryForAddingHeatNetwork(heatNetworkDetails, user);
@@ -326,10 +326,10 @@ namespace HNTAS.Core.Api.Controllers
                 _logger.LogError(
                    ex,
                    "Error creating heat network. HnId={HnId}, Name={Name}, OrgId={OrgId}, CreatedBy={CreatedBy}",
-                   heatNetworkDetails?.HnId,
-                   heatNetworkDetails?.Name,
-                   heatNetworkDetails?.OrgId,
-                   heatNetworkDetails?.CreatedBy);
+                   heatNetworkDetails?.HnId.ToSafeLog(),
+                   heatNetworkDetails?.Name.ToSafeLog(),
+                   heatNetworkDetails?.OrgId.ToSafeLog(),
+                   heatNetworkDetails?.CreatedBy.ToSafeLog());
 
                 return StatusCode(StatusCodes.Status500InternalServerError, new ProblemDetails
                 {
@@ -560,16 +560,16 @@ namespace HNTAS.Core.Api.Controllers
             _logger.LogInformation(
                 "Creating notification history. Type={NotificationType}, HeatNetworkId={HeatNetworkId}, UserId={UserId}, OrgId={OrgId}",
                 notificationType,
-                heatNetwork.HnId,
-                user.Id,
-                orgId);
+                heatNetwork.HnId.ToSafeLog(),
+                user.Id.ToSafeLog(),
+                orgId.ToSafeLog());
 
             await _notificationHistoryService.CreateAsync(notificationHistory);
 
             _logger.LogInformation(
                 "Notification history created. Type={NotificationType}, HeatNetworkId={HeatNetworkId}",
                 notificationType,
-                heatNetwork.HnId);
+                heatNetwork.HnId.ToSafeLog());
         }
 
         public static string GetNetworkElementLabelByElementType(HeatNetworkElementType elementType)

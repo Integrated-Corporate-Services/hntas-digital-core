@@ -115,9 +115,9 @@ namespace HNTAS.Core.Api.Services
             );
 
             if (emailSent)
-                _logger.LogInformation("Heat network registered email sent successfully to {EmailId} for {OrganisationName} and {HeatNetworkName}.", MaskEmail(userEmail), orgName, hnName);
+                _logger.LogInformation("Heat network registered email sent successfully to {EmailId} for {OrganisationName} and {HeatNetworkName}.", MaskEmail(userEmail), orgName.ToSafeLog(), hnName.ToSafeLog());
             else
-                _logger.LogWarning("Heat network registered email failed to send to {EmailId} for {OrganisationName} and {HeatNetworkName}.", MaskEmail(userEmail), orgName, hnName);
+                _logger.LogWarning("Heat network registered email failed to send to {EmailId} for {OrganisationName} and {HeatNetworkName}.", MaskEmail(userEmail), orgName.ToSafeLog(), hnName.ToSafeLog());
         }
 
         // --- Private Helper Method ---

@@ -255,24 +255,15 @@ namespace HNTAS.Core.Api.Services
             if (!string.IsNullOrWhiteSpace(row.HnId))
             {
                 var hnIdNumberPart = row.HnId?.Replace("HN", "");
-                if (!string.IsNullOrWhiteSpace(hnIdNumberPart) && int.TryParse(hnIdNumberPart, out int hnIdNumber))
+                if (!int.TryParse(hnIdNumberPart, out int hnIdNumber) || hnIdNumber < 1 || hnIdNumber > 2000000)
                 {
-                    if (hnIdNumber < 1 || hnIdNumber > 2000000)
-                    {
-                        missingFields.Add("HnId is out of expected range (HN0000001 to HN2000000)");
-                    }
+                    missingFields.Add("HnId is invalid or out of expected range (HN0000001 to HN2000000)");
                 }
             }
             else
             {
                 missingFields.Add("HnId");
-            }
-
-            var hasOrgIdentifier = !string.IsNullOrWhiteSpace(row.CompaniesHouseNo);
-            if (!hasOrgIdentifier)
-            {
-                missingFields.Add("Organisation details (CompaniesHouseNo or Name+Address+Postcode)");
-            }
+            }            
 
             if (missingFields.Any())
             {

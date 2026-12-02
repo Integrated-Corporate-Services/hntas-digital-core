@@ -33,7 +33,7 @@ namespace HNTAS.Core.Api.Controllers
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ImportResult))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [ProducesResponseType(StatusCodes.Status499ClientClosedRequest)]
-        public async Task<ActionResult<ImportResult>> UploadCsv(List<OfgemImportData> ofgemImportData, CancellationToken ct)
+        public async Task<ActionResult<ImportResult>> UploadCsv(List<OfgemImportData> ofgemImportData)
         {
             if (ofgemImportData == null || !ofgemImportData.Any())
             {
@@ -42,7 +42,7 @@ namespace HNTAS.Core.Api.Controllers
 
             try
             {
-                var result = await _csvImportService.ImportFromCsvAsync(ofgemImportData, ct);
+                var result = await _csvImportService.ImportFromCsvAsync(ofgemImportData);
 
                 // Notification for existing orgs/users
                 if (result.DataForExistingOrgOrUser.Any())

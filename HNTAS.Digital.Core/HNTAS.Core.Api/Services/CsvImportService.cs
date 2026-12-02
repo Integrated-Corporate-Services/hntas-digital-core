@@ -26,7 +26,7 @@ namespace HNTAS.Core.Api.Services
             _logger = logger;
         }
 
-        public async Task<ImportResult> ImportFromCsvAsync(List<OfgemImportData> ofgemImportData, CancellationToken ct = default)
+        public async Task<ImportResult> ImportFromCsvAsync(List<OfgemImportData> ofgemImportData)
         {
             var result = new ImportResult();
             int lineNumber = 1;
@@ -36,11 +36,11 @@ namespace HNTAS.Core.Api.Services
             {
                 lineNumber++;
                 if (row == null) continue;
-
+                if (!ValidateRow(row, lineNumber, result)) continue;
                 try
                 {
                     result.RowsProcessed++;
-                    await ProcessNetworkCreationThroughOrgOrUserExistance(row, result, ofgemDataModelPostImportList, ct);
+                    await ProcessNetworkCreationThroughOrgOrUserExistance(row, result, ofgemDataModelPostImportList);
                 }
                 catch (Exception ex)
                 {
@@ -57,6 +57,7 @@ namespace HNTAS.Core.Api.Services
                     UserEmailId = g.Key,
                     OrganisationId = g.First().OrganisationId,
                     OrganisationName = g.First().OrganisationName,
+                    CompanyHouseNumber = g.First().CompanyHouseNumber,
                     HeatNetworkIds = g.Select(x => x.HeatNetworkId).ToList()
                 }).ToList();
 
@@ -68,6 +69,7 @@ namespace HNTAS.Core.Api.Services
                     UserEmailId = g.Key,
                     OrganisationId = string.Empty,
                     OrganisationName = g.First().OrganisationName,
+                    CompanyHouseNumber = g.First().CompanyHouseNumber,
                     HeatNetworkIds = g.Select(x => x.HeatNetworkId).ToList()
                 }).ToList();
 
@@ -80,8 +82,7 @@ namespace HNTAS.Core.Api.Services
         private async Task ProcessNetworkCreationThroughOrgOrUserExistance(
             OfgemImportData row,
             ImportResult result,
-            List<OfgemDataModelPostImport> ofgemDataModelPostImportList,
-            CancellationToken ct)
+            List<OfgemDataModelPostImport> ofgemDataModelPostImportList            )
         {
 
             // Check organisation type based on presence of CompaniesHouseNo
@@ -100,23 +101,22 @@ namespace HNTAS.Core.Api.Services
                 {
                     var userDetails = await _userService.GetUserByOrgIdAsync(orgDetails.OrgId!);
                     // Create a network and link to the org
-                    await ProcessHeatNetworkAsync(row, result, ofgemDataModelPostImportList, userDetails.Id!, orgDetails.OrgId!, orgDetails.Name, ct);
+                    await ProcessHeatNetworkAsync(row, result, ofgemDataModelPostImportList, userDetails.Id!, orgDetails.OrgId!, orgDetails.Name, userDetails.EmailId, row.CompaniesHouseNo);
                 }
                 else
                 {
-                    await ProcessNetworkCreationThroughUserExistance(row, result, ofgemDataModelPostImportList, ct);
+                    await ProcessNetworkCreationThroughUserExistance(row, result, ofgemDataModelPostImportList);
                 }
             }
             else
             {
-                await ProcessNetworkCreationThroughUserExistance(row, result, ofgemDataModelPostImportList, ct);
+                await ProcessNetworkCreationThroughUserExistance(row, result, ofgemDataModelPostImportList);
             }
         }
 
         private async Task ProcessNetworkCreationThroughUserExistance(OfgemImportData row,
             ImportResult result,
-            List<OfgemDataModelPostImport> ofgemDataModelPostImportList,
-            CancellationToken ct)
+            List<OfgemDataModelPostImport> ofgemDataModelPostImportList)
         {
             // Check with user id
             var user = await _userService.GetByEmailAsync(row.EmailId.ToLower());
@@ -126,7 +126,7 @@ namespace HNTAS.Core.Api.Services
                 // Get org details for the user
                 var userOrgDetails = await _organisationService.GetByOrgIdAsync(user.OrgId!);
                 // Create a network and link to the user and org
-                await ProcessHeatNetworkAsync(row, result, ofgemDataModelPostImportList, user.Id!, user.OrgId!, userOrgDetails.Name, ct);
+                await ProcessHeatNetworkAsync(row, result, ofgemDataModelPostImportList, user.Id!, user.OrgId!, userOrgDetails.Name, row.EmailId, userOrgDetails.CompaniesHouseNumber ?? string.Empty);
             }
             else
             {
@@ -145,6 +145,7 @@ namespace HNTAS.Core.Api.Services
                     OrganisationName = row.OrganisationName,
                     UserId = string.Empty,
                     UserEmailId = row.EmailId.ToLower(),
+                    CompanyHouseNumber = row.CompaniesHouseNo ?? string.Empty,
                     IsUserOrOrganisationExist = false
                 };
 
@@ -161,7 +162,8 @@ namespace HNTAS.Core.Api.Services
             string userId,
             string hntasOrgId,
             string hntasOrgName,
-            CancellationToken ct)
+            string userEmailId,
+            string companyHouseNumber)
         {
             var existingHn = await _heatNetworkService.GetByHnIdAsync(row.HnId);
 
@@ -181,7 +183,8 @@ namespace HNTAS.Core.Api.Services
                 OrganisationId = hntasOrgId,
                 OrganisationName = hntasOrgName,
                 UserId = userId,
-                UserEmailId = row.EmailId.ToLower(),
+                UserEmailId = userEmailId.ToLower(),
+                CompanyHouseNumber = companyHouseNumber,
                 IsUserOrOrganisationExist = true
             };
 
@@ -199,7 +202,7 @@ namespace HNTAS.Core.Api.Services
                 OrgId = hntasOrgId,
                 Name = row.HnName,
                 Phase = "Operation",
-                HasAddressAndPostcode = row.EcPostcode != string.Empty ? true : false,
+                HasAddressAndPostcode = !string.IsNullOrWhiteSpace(row.EcPostcode) ? true : false,
                 Address = new RegisteredAddress
                 {
                     AddressLine1 = row.EcStreetAddress ?? string.Empty,
@@ -240,7 +243,45 @@ namespace HNTAS.Core.Api.Services
             return string.IsNullOrWhiteSpace(value)
                 ? null
                 : decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
-        }        
+        }
+
+        private bool ValidateRow(OfgemImportData row, int lineNumber, ImportResult result)
+        {
+            var missingFields = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(row.EmailId)) missingFields.Add("EmailId");
+            if (string.IsNullOrWhiteSpace(row.HnName)) missingFields.Add("HnName");
+
+            if (!string.IsNullOrWhiteSpace(row.HnId))
+            {
+                var hnIdNumberPart = row.HnId?.Replace("HN", "");
+                if (!string.IsNullOrWhiteSpace(hnIdNumberPart) && int.TryParse(hnIdNumberPart, out int hnIdNumber))
+                {
+                    if (hnIdNumber < 1 || hnIdNumber > 2000000)
+                    {
+                        missingFields.Add("HnId is out of expected range (HN0000001 to HN2000000)");
+                    }
+                }
+            }
+            else
+            {
+                missingFields.Add("HnId");
+            }
+
+            var hasOrgIdentifier = !string.IsNullOrWhiteSpace(row.CompaniesHouseNo);
+            if (!hasOrgIdentifier)
+            {
+                missingFields.Add("Organisation details (CompaniesHouseNo or Name+Address+Postcode)");
+            }
+
+            if (missingFields.Any())
+            {
+                result.Errors.Add($"Line {lineNumber}: Missing required fields: {string.Join(", ", missingFields)}");
+                return false;
+            }
+
+            return true;
+        }
     }    
 
     public class OfgemDataModelPostImport
@@ -250,6 +291,7 @@ namespace HNTAS.Core.Api.Services
         public string OrganisationName { get; set; } = string.Empty;
         public string UserId { get; set; } = string.Empty;
         public string UserEmailId { get; set; } = string.Empty;
+        public string CompanyHouseNumber { get; set; } = string.Empty;
         public bool IsUserOrOrganisationExist { get; set; }
     }
 
@@ -258,6 +300,7 @@ namespace HNTAS.Core.Api.Services
         public List<string> HeatNetworkIds { get; set; }
         public string OrganisationId { get; set; } = string.Empty;
         public string OrganisationName { get; set; } = string.Empty;
+        public string CompanyHouseNumber { get; set; } = string.Empty;
         public string UserEmailId { get; set; } = string.Empty;
     }
 }

@@ -38,7 +38,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         {
             // Act
             var ofgemImportData = new List<OfgemImportData>(); // Empty list to simulate no data
-            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            var result = await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             Assert.IsType<BadRequestObjectResult>(result.Result);
@@ -55,8 +55,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ReturnsAsync(importResult);
 
             // Act
@@ -84,7 +83,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            var result = await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -107,8 +106,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ReturnsAsync(importResult);
 
             // Act
@@ -136,7 +134,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             _mockEmailService.Verify(
@@ -159,8 +157,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ReturnsAsync(importResult);
 
             // Act
@@ -188,7 +185,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             _mockEmailService.Verify(
@@ -215,8 +212,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ReturnsAsync(importResult);
             _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(new User { Id = "test123" });
             _mockUserService.Setup(x => x.GetActiveNetworkManagersByRpUserIdAsync(It.IsAny<string>())).ReturnsAsync(It.IsAny<List<User>>());
@@ -246,7 +242,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            var result = await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -262,8 +258,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             // Arrange
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             // Act
@@ -291,7 +286,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            var result = await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             var objectResult = Assert.IsType<StatusCodeResult>(result.Result);
@@ -304,8 +299,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             // Arrange
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<List<OfgemImportData>>(),
-                    It.IsAny<CancellationToken>()))
+                    It.IsAny<List<OfgemImportData>>()))
                 .ThrowsAsync(new Exception("Import failed"));
 
             // Act
@@ -333,7 +327,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     EcLongitude = "-0.1278"
                 }
             };
-            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
+            var result = await _controller.UploadCsv(ofgemImportData);
 
             // Assert
             var objectResult = Assert.IsType<ObjectResult>(result.Result);

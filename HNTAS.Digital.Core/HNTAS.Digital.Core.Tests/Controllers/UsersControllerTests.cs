@@ -1287,7 +1287,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         [Fact]
         public async Task GetUsersByOrganisation_Ok()
         {
-            _mockUserService.Setup(u => u.GetUsersByOrgIdAsync(It.IsAny<string>())).ReturnsAsync(new List<User> { new User { Id = "test", EmailId = "test", Roles = new List<UserRole> { UserRole.NetworkManager } } });            
+            _mockUserService.Setup(u => u.GetUsersByActiveContributingOrgIdAsync(It.IsAny<string>())).ReturnsAsync(new List<User> { new User { Id = "test", EmailId = "test", Roles = new List<UserRole> { UserRole.NetworkManager } } });            
             _mockMapper.Setup(s => s.Map<List<UserResponse>>(It.IsAny<List<User>>())).Returns(new List<UserResponse>());
             var result = await _controller.GetUsersByOrganisation("uid");
             Assert.IsType<OkObjectResult>(result.Result);
@@ -1303,7 +1303,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         [Fact]
         public async Task GetUsersByOrganisation_UsersNotFound()
         {
-            _mockUserService.Setup(u => u.GetUsersByOrgIdAsync(It.IsAny<string>())).ReturnsAsync((List<User>)null!);
+            _mockUserService.Setup(u => u.GetUsersByActiveContributingOrgIdAsync(It.IsAny<string>())).ReturnsAsync((List<User>)null!);
             
             var result = await _controller.GetUsersByOrganisation("uid");
             Assert.IsType<NotFoundObjectResult>(result.Result);

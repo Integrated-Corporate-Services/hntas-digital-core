@@ -2,6 +2,7 @@
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
+using HNTAS.Core.Api.Models.Ofgem;
 using HNTAS.Core.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -36,7 +37,8 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         public async Task UploadCsv_ReturnsBadRequest_WhenFileContentIsEmpty()
         {
             // Act
-            var result = await _controller.UploadCsv(string.Empty, CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>(); // Empty list to simulate no data
+            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             Assert.IsType<BadRequestObjectResult>(result.Result);
@@ -53,12 +55,36 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(importResult);
 
             // Act
-            var result = await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -81,12 +107,36 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(importResult);
 
             // Act
-            await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             _mockEmailService.Verify(
@@ -109,12 +159,36 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(importResult);
 
             // Act
-            await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             _mockEmailService.Verify(
@@ -141,14 +215,38 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(importResult);
-            _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(new User { Id="test123"});
+            _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(new User { Id = "test123" });
             _mockUserService.Setup(x => x.GetActiveNetworkManagersByRpUserIdAsync(It.IsAny<string>())).ReturnsAsync(It.IsAny<List<User>>());
 
             // Act
-            var result = await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
@@ -164,12 +262,36 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             // Arrange
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
 
             // Act
-            var result = await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             var objectResult = Assert.IsType<StatusCodeResult>(result.Result);
@@ -182,12 +304,36 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             // Arrange
             _mockCsvImportService
                 .Setup(x => x.ImportFromCsvAsync(
-                    It.IsAny<string>(),
+                    It.IsAny<List<OfgemImportData>>(),
                     It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new Exception("Import failed"));
 
             // Act
-            var result = await _controller.UploadCsv("csv-content", CancellationToken.None);
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
+            var result = await _controller.UploadCsv(ofgemImportData, CancellationToken.None);
 
             // Assert
             var objectResult = Assert.IsType<ObjectResult>(result.Result);

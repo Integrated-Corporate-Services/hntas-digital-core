@@ -2,9 +2,11 @@ using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
+using HNTAS.Core.Api.Models.Ofgem;
 using HNTAS.Core.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Net.Mime;
 
 namespace HNTAS.Core.Api.Controllers
 {
@@ -27,20 +29,20 @@ namespace HNTAS.Core.Api.Controllers
         }
 
         [HttpPost("upload-csv")]
-        [Consumes("text/plain")]
+        [Consumes(MediaTypeNames.Application.Json)]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ImportResult))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [ProducesResponseType(StatusCodes.Status499ClientClosedRequest)]
-        public async Task<ActionResult<ImportResult>> UploadCsv(string fileContent, CancellationToken ct)
+        public async Task<ActionResult<ImportResult>> UploadCsv(List<OfgemImportData> ofgemImportData, CancellationToken ct)
         {
-            if (string.IsNullOrEmpty(fileContent))
+            if (ofgemImportData == null || !ofgemImportData.Any())
             {
-                return BadRequest(new { error = "No file provided or file is empty." });
+                return BadRequest(new { error = "No data provided or data is empty." });
             }
 
             try
             {
-                var result = await _csvImportService.ImportFromCsvAsync(fileContent, ct);
+                var result = await _csvImportService.ImportFromCsvAsync(ofgemImportData, ct);
 
                 // Notification for existing orgs/users
                 if (result.DataForExistingOrgOrUser.Any())

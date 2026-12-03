@@ -1,6 +1,7 @@
 ﻿using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Interfaces;
+using HNTAS.Core.Api.Models.Ofgem;
 using HNTAS.Core.Api.Services;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -28,7 +29,30 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_CompanyHouseNumber_HeatNetworkExist_ShouldReturnNoHeatNetworkAdded()
         {
             // Arrange
-            var csvContent = "EmailId,OneLoginId,OrganisationName,OrgStreetAddress,OrgTown,OrgPostcode,PhoneNumber,CompaniesHouseNo,DateOfRegistration,HnId,HnName,DateOfHnRegistration,RegistrationSource,EcStreetAddress,EcTown,EcPostcode,ECLatitude,ECLongitude\r\nkuldeep@mailinator.com,urn:fdc:gov.uk:2022:VfexA9AeHRYrpqu6DzQLAO1tHJSz4iRO625rE3Phjp8,COMPANY 42188207 LIMITED,Crownway,Cardiff,CF14 3UZ,1212121212,42188207,,HN1000002,importedHN1,14/06/2026,Ofgem,\"Flat 10, Friars mews, Wesleyan court\",Lincoln,LN2 5DB,52.9343097,-1.252217489";
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
             _mockOrganisationService.Setup(x => x.GetByCompanyHouseNumberAsync(It.IsAny<string>()))
                 .Returns(Task.FromResult(new Organisation
                 {
@@ -46,7 +70,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 }));
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
             Assert.Equal(1, result.RowsProcessed);
@@ -57,8 +81,30 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_CompanyHouseNumber_NoHeatNetwork_ShouldReturnOneHeatNetworkAdded()
         {
             // Arrange
-            var csvContent = "EmailId,OneLoginId,OrganisationName,OrgStreetAddress,OrgTown,OrgPostcode,PhoneNumber,CompaniesHouseNo,DateOfRegistration,HnId,HnName,DateOfHnRegistration,RegistrationSource,EcStreetAddress,EcTown,EcPostcode,ECLatitude,ECLongitude\r\nkuldeep@mailinator.com,urn:fdc:gov.uk:2022:VfexA9AeHRYrpqu6DzQLAO1tHJSz4iRO625rE3Phjp8,COMPANY 42188207 LIMITED,Crownway,Cardiff,CF14 3UZ,1212121212,42188207,,HN1000002,importedHN1,14/06/2026,Ofgem,\"Flat 10, Friars mews, Wesleyan court\",Lincoln,LN2 5DB,52.9343097,-1.252217489";
-            _mockOrganisationService.Setup(x => x.GetByCompanyHouseNumberAsync(It.IsAny<string>()))
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            }; _mockOrganisationService.Setup(x => x.GetByCompanyHouseNumberAsync(It.IsAny<string>()))
                 .Returns(Task.FromResult(new HNTAS.Core.Api.Data.Models.Organisation
                 {
                     OrgId = "ORG123",
@@ -66,10 +112,10 @@ namespace HNTAS.Digital.Core.Tests.Services
                     CompaniesHouseNumber = "42188207",
                     RpUserId = "user123",
                 }));
-            _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>())).ReturnsAsync(new User { Id = "test123", EmailId = "test@c.com" });
+            _mockUserService.Setup(x => x.GetUserByOrgIdAsync(It.IsAny<string>())).ReturnsAsync(new User { Id = "test123", EmailId = "test@c.com" });
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
             Assert.Equal(1, result.RowsProcessed);
@@ -80,8 +126,30 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_NoOrg_RpExist_NoHeatNetwork_ShouldReturnOneHeatNetworkAdded()
         {
             // Arrange
-            var csvContent = "EmailId,OneLoginId,OrganisationName,OrgStreetAddress,OrgTown,OrgPostcode,PhoneNumber,CompaniesHouseNo,DateOfRegistration,HnId,HnName,DateOfHnRegistration,RegistrationSource,EcStreetAddress,EcTown,EcPostcode,ECLatitude,ECLongitude\r\nkuldeep@mailinator.com,urn:fdc:gov.uk:2022:VfexA9AeHRYrpqu6DzQLAO1tHJSz4iRO625rE3Phjp8,COMPANY 42188207 LIMITED,Crownway,Cardiff,CF14 3UZ,1212121212,42188207,,HN1000002,importedHN1,14/06/2026,Ofgem,\"Flat 10, Friars mews, Wesleyan court\",Lincoln,LN2 5DB,52.9343097,-1.252217489";
-            
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
             _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>()))
                 .Returns(Task.FromResult<User?>(new User
                 {
@@ -96,7 +164,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .Returns(Task.FromResult(new Organisation { Name = "org1"}));
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
             Assert.Equal(1, result.RowsProcessed);
@@ -107,8 +175,30 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_NoOrg_NoRp_NoHeatNetwork_ShouldReturnOneHeatNetworkAdded()
         {
             // Arrange
-            var csvContent = "EmailId,OneLoginId,OrganisationName,OrgStreetAddress,OrgTown,OrgPostcode,PhoneNumber,CompaniesHouseNo,DateOfRegistration,HnId,HnName,DateOfHnRegistration,RegistrationSource,EcStreetAddress,EcTown,EcPostcode,ECLatitude,ECLongitude\r\nkuldeep@mailinator.com,urn:fdc:gov.uk:2022:VfexA9AeHRYrpqu6DzQLAO1tHJSz4iRO625rE3Phjp8,COMPANY 42188207 LIMITED,Crownway,Cardiff,CF14 3UZ,1212121212,42188207,,HN1000002,importedHN1,14/06/2026,Ofgem,\"Flat 10, Friars mews, Wesleyan court\",Lincoln,LN2 5DB,52.9343097,-1.252217489";
-
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
             _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>()))
                 .Returns(Task.FromResult<User?>(new User
                 {
@@ -123,7 +213,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .Returns(Task.FromResult(new Organisation { Name = "org1" }));
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
             Assert.Equal(1, result.RowsProcessed);
@@ -134,8 +224,30 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_NoOrg_NoRp_HeatNetworkExist_ShouldReturnNoHeatNetworkAdded()
         {
             // Arrange
-            var csvContent = "EmailId,OneLoginId,OrganisationName,OrgStreetAddress,OrgTown,OrgPostcode,PhoneNumber,CompaniesHouseNo,DateOfRegistration,HnId,HnName,DateOfHnRegistration,RegistrationSource,EcStreetAddress,EcTown,EcPostcode,ECLatitude,ECLongitude\r\nkuldeep@mailinator.com,urn:fdc:gov.uk:2022:VfexA9AeHRYrpqu6DzQLAO1tHJSz4iRO625rE3Phjp8,COMPANY 42188207 LIMITED,Crownway,Cardiff,CF14 3UZ,1212121212,42188207,,HN1000002,importedHN1,14/06/2026,Ofgem,\"Flat 10, Friars mews, Wesleyan court\",Lincoln,LN2 5DB,52.9343097,-1.252217489";
-
+            var ofgemImportData = new List<OfgemImportData>
+            {
+                new OfgemImportData
+                {
+                    EmailId = "test",
+                    OneLoginId = "test",
+                    OrganisationName = "Test Org",
+                    OrgStreetAddress = "123 Test St",
+                    OrgTown = "Test Town",
+                    OrgPostcode = "TE1 1ST",
+                    PhoneNumber = "1234567890",
+                    CompaniesHouseNo = "42188207",
+                    DateOfRegistration = "2023-01-01",
+                    HnId = "HN1000002",
+                    HnName = "Test Heat Network",
+                    DateOfHnRegistration = "2023-01-01",
+                    RegistrationSource = "Ofgem",
+                    EcStreetAddress = "456 Test St",
+                    EcTown = "Test Town",
+                    EcPostcode = "TE1 2ST",
+                    EcLatitude = "51.5074",
+                    EcLongitude = "-0.1278"
+                }
+            };
             _mockUserService.Setup(x => x.GetByEmailAsync(It.IsAny<string>()))
                 .Returns(Task.FromResult<User?>(new User
                 {
@@ -157,7 +269,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 }));
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
             Assert.Equal(1, result.RowsProcessed);
@@ -168,14 +280,15 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task ImportCsv_ParserError()
         {
             // Arrange
-            var csvContent = "";            
+            var ofgemImportData = new List<OfgemImportData>
+            {                
+            };
 
             // Act
-            var result = await _sut.ImportFromCsvAsync(csvContent);
+            var result = await _sut.ImportFromCsvAsync(ofgemImportData);
 
             // Assert
-            Assert.Equal(0, result.RowsProcessed);    
-            Assert.Equal(1, result.Errors.Count);
+            Assert.Equal(0, result.RowsProcessed);
         }
     }
 }

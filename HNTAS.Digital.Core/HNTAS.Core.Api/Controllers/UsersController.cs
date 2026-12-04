@@ -417,13 +417,19 @@ public class UsersController : ControllerBase
             existingUser.ContactNumberExtension = request.ContactNumberExtension;
             existingUser.Status = UserStatus.Active; // Set status as active here
 
-            if (existingUser.Roles == null)
+            existingUser.RoleMappings ??= new List<RoleMapping>();
+
+            if (!existingUser.RoleMappings.Any(r =>
+                r.OrgId == newOrg.OrgId &&
+                r.HnId == null &&
+                r.Role == request.Role))
             {
-                existingUser.Roles = new List<UserRole>() { request.Role };
-            }
-            else if (!existingUser.Roles.Contains(request.Role))
-            {
-                existingUser.Roles.Add(request.Role);
+                existingUser.RoleMappings.Add(new RoleMapping
+                {
+                    OrgId = newOrg.OrgId,
+                    HnId = null,
+                    Role = request.Role
+                });
             }
 
             await _userService.UpdateAsync(id, existingUser);

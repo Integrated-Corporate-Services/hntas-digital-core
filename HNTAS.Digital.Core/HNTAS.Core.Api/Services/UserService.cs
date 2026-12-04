@@ -385,13 +385,46 @@ namespace HNTAS.Core.Api.Services
                 // The dynamic filter stage
                 matchStage,
 
-                new BsonDocument("$addFields", new BsonDocument
+               new BsonDocument("$addFields", new BsonDocument
                 {
-                    { "organisationLookupId", new BsonDocument("$cond", new BsonDocument
+                    {
+                        "organisationLookupId",
+                        new BsonDocument("$cond", new BsonDocument
                         {
-                            { "if", new BsonDocument("$in", new BsonArray { UserRole.ResponsibleParty.ToString(), "$roles" }) },
-                            { "then", "$orgId" },
-                            { "else", "$activeContributingOrgId" }
+                            {
+                                "if",
+                                new BsonDocument("$gt", new BsonArray
+                                {
+                                    new BsonDocument("$size",
+                                        new BsonDocument("$ifNull",
+                                            new BsonArray { "$roleMappings", new BsonArray() })),
+                                    0
+                                })
+                            },
+                            {
+                                "then",
+                                new BsonDocument("$arrayElemAt", new BsonArray
+                                {
+                                    "$roleMappings.orgId",
+                                    0
+                                })
+                            },
+                            {
+                                "else",
+                                new BsonDocument("$cond", new BsonDocument
+                                {
+                                    {
+                                        "if",
+                                        new BsonDocument("$in", new BsonArray
+                                        {
+                                            UserRole.ResponsibleParty.ToString(),
+                                            "$roles"
+                                        })
+                                    },
+                                    { "then", "$orgId" },
+                                    { "else", "$activeContributingOrgId" }
+                                })
+                            }
                         })
                     }
                 }),
@@ -432,6 +465,14 @@ namespace HNTAS.Core.Api.Services
                     { "localField", "emailId" },
                     { "foreignField", "invitedEmail" },
                     { "as", "userInvitations" }
+                }),
+
+                new BsonDocument("$lookup", new BsonDocument
+                {
+                    { "from", "heat_networks" },
+                    { "localField", "roleMappings.hnId" },
+                    { "foreignField", "hnId" },
+                    { "as", "mappedRoleMappingHeatNetworks" }
                 }),
 
                 // Final projection into DTO shape (unchanged)
@@ -560,7 +601,78 @@ namespace HNTAS.Core.Api.Services
                                 }
                             }
                         })
-                    }
+                    },
+
+                    //roleMappings projection
+                    { "roleMappings", new BsonDocument("$map", new BsonDocument
+                        {
+                            { "input", new BsonDocument("$ifNull", new BsonArray { "$roleMappings", new BsonArray() }) },
+                            { "as", "mapping" },
+                            { "in", new BsonDocument
+                            {
+                                { "orgId", "$$mapping.orgId" },
+                                { "role", "$$mapping.role" },
+
+                                { "heatNetworks", new BsonDocument("$cond", new BsonDocument
+                                {
+                                    {
+                                        "if",
+                                        new BsonDocument("$eq", new BsonArray
+                                        {
+                                            "$$mapping.hnId",
+                                            BsonNull.Value
+                                        })
+                                    },
+
+                                    {
+                                        "then",
+                                        new BsonDocument("$map", new BsonDocument
+                                        {
+                                            { "input", "$organisationHeatNetworkDetails" },
+                                            { "as", "hn" },
+                                            { "in", new BsonDocument
+                                            {
+                                                { "hnId", "$$hn.hnId" },
+                                                { "name", "$$hn.name" },
+                                                { "orgId", "$$hn.orgId" }
+                                            }}
+                                        })
+                                    },
+
+                                    {
+                                        "else",
+                                        new BsonArray
+                                        {
+                                            new BsonDocument("$arrayElemAt", new BsonArray
+                                            {
+                                                new BsonDocument("$map", new BsonDocument
+                                                {
+                                                    { "input", new BsonDocument("$filter", new BsonDocument
+                                                    {
+                                                        { "input", "$mappedRoleMappingHeatNetworks" },
+                                                        { "as", "details" },
+                                                        { "cond", new BsonDocument("$eq", new BsonArray
+                                                        {
+                                                            "$$details.hnId",
+                                                            "$$mapping.hnId"
+                                                        })}
+                                                    })},
+                                                    { "as", "matchedHn" },
+                                                    { "in", new BsonDocument
+                                                    {
+                                                        { "hnId", "$$matchedHn.hnId" },
+                                                        { "name", "$$matchedHn.name" },
+                                                        { "orgId", "$$matchedHn.orgId" }
+                                                    }}
+                                                }),
+                                                0
+                                            })
+                                        }
+                                    }
+                                })}
+                            }}
+                        })
+                    },
                 })
             };
 

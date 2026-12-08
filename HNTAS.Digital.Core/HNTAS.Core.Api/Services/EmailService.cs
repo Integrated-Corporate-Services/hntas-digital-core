@@ -203,12 +203,13 @@ namespace HNTAS.Core.Api.Services
                 : (hnIds != null && hnIds.Count == 1 ? hnIds[0] : "N/A");
 
             var startUrl = _webBaseUrl;
+            var orgName = $"{ofgemData.OrganisationName} {(string.IsNullOrWhiteSpace(ofgemData.CompanyHouseNumber) ? string.Empty : " (" + ofgemData.CompanyHouseNumber + ")")}";
             var emailSent = await _govUkNotifyService.SendEmailAsync(
            ofgemData.UserEmailId,
            _notificationSettings.OfgemDataForExistingOrgOrRpTemplateId,
                new Dictionary<string, dynamic>
                {
-                    { "hntas-org-name", ofgemData.OrganisationName},
+                    { "hntas-org-name", orgName},
                     { "hn-ids", formatedHnIds },
                     { "hntas-digital-link", startUrl }
                }
@@ -233,12 +234,13 @@ namespace HNTAS.Core.Api.Services
                 : (hnIds != null && hnIds.Count == 1 ? hnIds[0] : "N/A");
 
             var startUrl = _webBaseUrl;
+            var orgName = $"{ofgemData.OrganisationName} {(string.IsNullOrWhiteSpace(ofgemData.CompanyHouseNumber) ? string.Empty : " (" + ofgemData.CompanyHouseNumber + ")")}";
             var emailSent = await _govUkNotifyService.SendEmailAsync(
            ofgemData.UserEmailId,
            _notificationSettings.OfgemDataForNewRpTemplateId,
                new Dictionary<string, dynamic>
                {
-                    { "ofgem-org-name", ofgemData.OrganisationName},
+                    { "ofgem-org-name", orgName},
                     { "hn-ids", formatedHnIds },
                     { "hntas-digital-link", startUrl }
                }

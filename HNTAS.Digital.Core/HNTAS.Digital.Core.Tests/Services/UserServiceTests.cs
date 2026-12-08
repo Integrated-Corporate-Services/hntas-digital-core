@@ -409,7 +409,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 It.IsAny<FindOptions<User, User>>(),
                 default))
                 .ReturnsAsync(mockCursor.Object);
-            await _sut.GetUsersByOrgIdAsync("orgId");
+            await _sut.GetUsersByActiveContributingOrgIdAsync("orgId");
             _mockUserCollection.Verify(c => c.FindAsync(
                 It.IsAny<FilterDefinition<User>>(),
                 It.IsAny<FindOptions<User, User>>(),

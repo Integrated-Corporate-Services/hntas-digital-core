@@ -1001,7 +1001,7 @@ public class UsersController : ControllerBase
         }
 
         // Call the service method to fetch data from MongoDB
-        var users = await _userService.GetUsersByOrgIdAsync(organisationId);
+        var users = await _userService.GetUsersByActiveContributingOrgIdAsync(organisationId);
 
         if (users == null || !users.Any())
         {

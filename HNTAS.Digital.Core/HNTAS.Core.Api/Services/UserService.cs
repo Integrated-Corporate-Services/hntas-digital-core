@@ -168,13 +168,22 @@ namespace HNTAS.Core.Api.Services
         }
 
 
-        public async Task<List<User>> GetUsersByOrgIdAsync(string organisationId)
+        public async Task<List<User>> GetUsersByActiveContributingOrgIdAsync(string organisationId)
         {
             var filter = Builders<User>.Filter.Eq(u => u.ActiveContributingOrgId, organisationId);
 
             return await _usersCollection
                 .Find(filter)
                 .ToListAsync();
+        }
+
+        public async Task<User> GetUserByOrgIdAsync(string organisationId)
+        {
+            var filter = Builders<User>.Filter.Eq(u => u.OrgId, organisationId);
+
+            return await _usersCollection
+                .Find(filter)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<List<User>> GetActiveNetworkManagersByRpUserIdAsync(string rpUserId)

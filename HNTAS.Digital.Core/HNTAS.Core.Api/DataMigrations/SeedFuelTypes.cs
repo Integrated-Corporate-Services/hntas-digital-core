@@ -109,6 +109,15 @@ namespace HNTAS.Core.Api.DataMigrations
             {
                 _logger.LogInformation("FuelTypes collection already contains data. Skipping seeding.");
             }
+
+            // Checking if the Type contains "Burning Oil" and updating it to "Oil"
+            var filter = Builders<FuelType>.Filter.Eq(ft => ft.Type, "Burning Oil");
+            var burningOilCount = await _fuelTypesCollection.CountDocumentsAsync(filter);
+            if (burningOilCount > 0)
+            {
+                var update = Builders<FuelType>.Update.Set(ft => ft.Type, "Oil");
+                var updateResult = await _fuelTypesCollection.UpdateManyAsync(filter, update);
+            }
         }
     }
 

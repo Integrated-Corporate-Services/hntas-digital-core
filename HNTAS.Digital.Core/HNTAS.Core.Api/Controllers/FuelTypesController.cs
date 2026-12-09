@@ -33,6 +33,14 @@ namespace HNTAS.Core.Api.Controllers
             try
             {
                 var results = await _fuelTypeService.GetAllAsync();
+                // Rename 'Burning Oil' to 'Oil' for Type
+                results.ForEach(fuelType =>
+                {
+                    if (fuelType.Type.Equals("Burning Oil", StringComparison.OrdinalIgnoreCase))
+                    {
+                        fuelType.Type = "Oil";
+                    }
+                });
                 return Ok(results);
             }
             catch (Exception ex)

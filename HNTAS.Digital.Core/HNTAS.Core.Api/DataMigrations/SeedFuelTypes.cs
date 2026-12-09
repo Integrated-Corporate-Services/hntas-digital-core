@@ -97,7 +97,7 @@ namespace HNTAS.Core.Api.DataMigrations
                     new FuelType
                     {
                         FuelId = 30,
-                        Type = "Burning Oil"
+                        Type = "Oil"
                     },
                 };
 

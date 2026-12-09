@@ -2,11 +2,8 @@
 
 namespace HNTAS.Core.Api.Data.Models
 {
-    public class HeatPumpSystem
+    public class HeatPumpSystem : FuelBase
     {
-        [BsonElement("id")]
-        public string? Id { get; set; }
-        [BsonElement("maximumHeatOutput")]
-        public int? MaximumHeatOutput { get; set; }
+        
     }
 }

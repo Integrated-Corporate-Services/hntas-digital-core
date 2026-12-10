@@ -3,6 +3,7 @@
 namespace HNTAS.Core.Api.Data.Models
 {
     public class HeatPumpSystem : FuelBase
-    {        
+    {
+        
     }
 }

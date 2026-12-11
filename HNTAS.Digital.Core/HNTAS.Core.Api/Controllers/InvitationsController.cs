@@ -390,7 +390,7 @@ namespace HNTAS.Core.Api.Controllers
                 }
                 else if (invitedRole == ContributorRole.NetworkManager)
                 {
-                    subject = NotificationHistorySubjects.NetworkManagerInvited;
+                    subject = NotificationHistorySubjects.HeatNetworkManagerInvited;
                     notificationType = NotificationHistoryType.RpInvitesNetworkManager;
                 }
                 else if (invitedRole == ContributorRole.Contributor)
@@ -499,9 +499,9 @@ namespace HNTAS.Core.Api.Controllers
             }
             else if (invitedRole == ContributorRole.NetworkManager)
             {
-                subject = NotificationHistorySubjects.NetworkManagerRejected;
+                subject = NotificationHistorySubjects.HeatNetworkManagerRejected;
                 notificationType = NotificationHistoryType.NetworkManagerRejectsInvite;
-                action = NotificationHistoryActions.NetworkManagers;
+                action = NotificationHistoryActions.HeatNetworkManagers;
             }
 
             var notificationHistory = new NotificationHistory

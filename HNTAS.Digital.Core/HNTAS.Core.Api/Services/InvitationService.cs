@@ -533,8 +533,8 @@ namespace HNTAS.Core.Api.Services
 
             if (invitedRole == ContributorRole.NetworkManager)
             {
-                subject = NotificationHistorySubjects.NetworkManagerJoined;
-                action = NotificationHistoryActions.NetworkManagers;
+                subject = NotificationHistorySubjects.HeatNetworkManagerJoined;
+                action = NotificationHistoryActions.HeatNetworkManagers;
                 description = $"{user.FirstName} {user.LastName} signed in";
                 notificationType = NotificationHistoryType.NetworkManagerAcceptsInvite;
             }

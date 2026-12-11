@@ -1,11 +1,7 @@
 ﻿using HNTAS.Core.Api.Enums;
-using HNTAS.Core.Api.Models;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
-using System.ComponentModel;
-using System.ComponentModel.Design;
 using System.Diagnostics.CodeAnalysis;
-using System.Diagnostics.Contracts;
 
 namespace HNTAS.Core.Api.Data.Models
 {
@@ -51,7 +47,7 @@ namespace HNTAS.Core.Api.Data.Models
     [ExcludeFromCodeCoverage]
     public static class NotificationHistoryActions
     {        
-        public const string NetworkManagers = "Network managers";
+        public const string HeatNetworkManagers = "Heat network managers";
         public const string DDHAndContributors = "DDH and contributors";
         public const string HeatNetworkDetails = "Heat network details";
     }
@@ -59,18 +55,18 @@ namespace HNTAS.Core.Api.Data.Models
     [ExcludeFromCodeCoverage]
     public static class NotificationHistorySubjects
     {               
-        public const string NetworkManagerInvited = "Network manager invited";
+        public const string HeatNetworkManagerInvited = "Heat network manager invited";
         public const string NewBuildNetworkRegistered = "New build network registered";
         public const string DesignatedDutyHolderInvited = "Designated Duty Holder invited";
         public const string ContributorInvited = "Contributor invited";
         
-        public const string NetworkManagerJoined = "Network manager joined";
+        public const string HeatNetworkManagerJoined = "Heat network manager joined";
         public const string DesignatedDutyHolderJoined = "Designated Duty Holder joined";        
         public const string ContributorJoined = "Contributor joined";
 
         public const string DesignatedDutyHolderRejected = "Designated Duty Holder rejected";
         public const string ContributorRejected = "Contributor rejected";        
-        public const string NetworkManagerRejected = "Network manager rejected";
+        public const string HeatNetworkManagerRejected = "Heat network manager rejected";
 
         public const string AssessorAssignedToHN = "Assessor assigned to HN";
     }     

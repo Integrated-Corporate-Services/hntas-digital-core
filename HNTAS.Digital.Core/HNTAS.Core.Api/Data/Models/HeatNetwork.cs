@@ -23,7 +23,7 @@ namespace HNTAS.Core.Api.Data.Models
 
         [BsonElement("suppliesSixOrMoreUnits")]
         [BsonRepresentation(BsonType.String)]
-        public bool SuppliesSixOrMoreUnits { get; set; }
+        public bool? SuppliesSixOrMoreUnits { get; set; }
 
         [BsonElement("networkBuildStatus")]
         [BsonRepresentation(BsonType.String)]
@@ -105,6 +105,9 @@ namespace HNTAS.Core.Api.Data.Models
         [BsonRepresentation(BsonType.DateTime)]
         [BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
         public DateTime? OfgemImportedDate { get; set; }
+        [BsonElement("isNetworkChangedSinceAuthenticated")]
+        [BsonRepresentation(BsonType.String)]
+        public bool? IsNetworkChangedSinceAuthenticated { get; set; }
         [BsonElement("createdBy")]
         public string CreatedBy { get; set; }
 

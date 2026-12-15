@@ -38,6 +38,7 @@ namespace HNTAS.Core.Api.Models.Soa
         public DesignConstructionLogResponse? DesignConstructionLog { get; set; }
         public DateTime? OfgemImportedDate { get; set; }
         public string? OfgemUserEmailId { get; set; }
+        public bool? IsNetworkChangedSinceAuthenticated { get; set; }
 
     }
 

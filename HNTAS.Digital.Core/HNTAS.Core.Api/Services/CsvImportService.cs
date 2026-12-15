@@ -201,7 +201,7 @@ namespace HNTAS.Core.Api.Services
                 UHnId = row.HnId.Replace("HN", ""),
                 OrgId = hntasOrgId,
                 Name = row.HnName,
-                Phase = "Operation",
+                Phase = null,
                 HasAddressAndPostcode = !string.IsNullOrWhiteSpace(row.EcPostcode) ? true : false,
                 Address = new RegisteredAddress
                 {

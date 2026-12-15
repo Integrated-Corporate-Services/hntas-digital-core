@@ -822,9 +822,15 @@ namespace HNTAS.Core.Api.Services
             });
 
             // Sort before pagination
-            var sortStage = new BsonDocument("$sort", new BsonDocument
+            var sortKeyStage = new BsonDocument("$addFields",
+                 new BsonDocument("SortKey",
+                     new BsonDocument("$toLower",
+                         new BsonDocument("$ifNull",
+                             new BsonArray { $"${sortField}", "" }))));
+
+                        var sortStage = new BsonDocument("$sort", new BsonDocument
             {
-                { sortField, sortOrder },
+                { "SortKey", sortOrder },
                 { "UserId", 1 }
             });
 
@@ -835,6 +841,9 @@ namespace HNTAS.Core.Api.Services
             var limitStage = new BsonDocument(
                 "$limit",
                 pageSize);
+
+            var removeSortKeyStage = new BsonDocument("$unset", "SortKey");
+
 
             // Count query
             var countPipeline = new[]
@@ -860,9 +869,11 @@ namespace HNTAS.Core.Api.Services
                 lookupStage,
                 addFieldsStage,
                 projectStage,
+                sortKeyStage,
                 sortStage,
                 skipStage,
-                limitStage
+                limitStage,
+                removeSortKeyStage
             };
 
             var users = await _invitationsCollection

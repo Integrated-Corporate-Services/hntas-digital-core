@@ -335,16 +335,41 @@ namespace HNTAS.Core.Api.Controllers
             return Ok(invitation);
         }
 
-        [HttpGet("organisations/{organisationId}/contributors")]
-        [ProducesResponseType(typeof(PagedResult<ContributorResult>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetGroupedDdhAndContributorsByOrganisationId(string organisationId,
-        [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string sortBy = "name",
-        [FromQuery] string sortDirection = "asc")
+        [HttpGet("organisations/{organisationId}/users")]
+        [ProducesResponseType(typeof(PagedResult<GroupedUserResult>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetGroupedUsersByOrganisationId(
+          string organisationId,
+          [FromQuery(Name = "roles")] string[] roles,
+          [FromQuery] int pageNumber = 1,
+          [FromQuery] int pageSize = 20,
+          [FromQuery] string sortBy = "name",
+          [FromQuery] string sortDirection = "asc")
         {
-            var result = await _invitationService.GetGroupedDdhAndContributorsByOrganisationIdAsync(
+            if (roles == null || roles.Length == 0)
+            {
+                return BadRequest("At least one user role must be provided.");
+            }
+
+            var parsedRoles = new List<UserRole>();
+
+            foreach (var role in roles.SelectMany(r => r.Split(',', StringSplitOptions.TrimEntries)))
+            {
+                if (string.IsNullOrWhiteSpace(role) ||
+                    !Enum.TryParse<UserRole>(role, true, out var parsedRole) ||
+                    !Enum.IsDefined(typeof(UserRole), parsedRole))
+                {
+                    return BadRequest($"Invalid user role: {role}");
+                }
+
+                if (!parsedRoles.Contains(parsedRole))
+                {
+                    parsedRoles.Add(parsedRole);
+                }
+            }
+
+            var result = await _invitationService.GetGroupedUsersByOrganisationIdAsync(
                 organisationId,
+                parsedRoles,
                 pageNumber,
                 pageSize,
                 sortBy,

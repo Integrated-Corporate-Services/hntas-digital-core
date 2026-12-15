@@ -220,17 +220,17 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 new UserDetailsResult { Id = "reg-user-id", EmailId = "registered@test.com" }
             };
 
-            var invitations = new List<ManagedUserResponse>
+            var invitations = new List<InvitedUserDetailsResponse>
             {
-                new ManagedUserResponse { EmailId = "invited@test.com", Status = "Invited" }
+                new InvitedUserDetailsResponse { EmailId = "invited@test.com", Status = "Invited" }
             };
 
             // Mock Main User Retrieval
             _mockUserService.Setup(s => s.GetUserWithDetailsAsync(userId))
                 .ReturnsAsync(mainUser);
 
-            _mockMapper.Setup(m => m.Map<ManagedUserResponse>(mainUser))
-                .Returns(new ManagedUserResponse { Id = userId, EmailId = "resp@test.com" });
+            _mockMapper.Setup(m => m.Map<InvitedUserDetailsResponse>(mainUser))
+                .Returns(new InvitedUserDetailsResponse { Id = userId, EmailId = "resp@test.com" });
 
             // Mock Invitations
             _mockInvitationService.Setup(s => s.GetInvitedUsersAsRegisteredAsync(userId))
@@ -240,10 +240,10 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(s => s.GetUsersByInvitedEmailsWithDetailsAsync(It.IsAny<List<string>>()))
                 .ReturnsAsync(invitedUsersDetail);
 
-            _mockMapper.Setup(m => m.Map<List<ManagedUserResponse>>(invitedUsersDetail))
-                .Returns(new List<ManagedUserResponse>
+            _mockMapper.Setup(m => m.Map<List<InvitedUserDetailsResponse>>(invitedUsersDetail))
+                .Returns(new List<InvitedUserDetailsResponse>
                 {
-            new ManagedUserResponse { Id = "reg-user-id", EmailId = "registered@test.com" }
+            new InvitedUserDetailsResponse { Id = "reg-user-id", EmailId = "registered@test.com" }
                 });
 
             // Act
@@ -251,7 +251,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
-            var managedUsers = Assert.IsType<List<ManagedUserResponse>>(okResult.Value);
+            var managedUsers = Assert.IsType<List<InvitedUserDetailsResponse>>(okResult.Value);
 
             // Should contain: 1 Registered + 1 Invited
             Assert.Equal(2, managedUsers.Count);
@@ -279,15 +279,15 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(s => s.GetUserWithDetailsAsync(rpUserId)).ReturnsAsync(rpUser);
 
             // Mocking the list return
-            _mockMapper.Setup(m => m.Map<List<ManagedUserResponse>>(invitedUsersDetail))
-                .Returns(new List<ManagedUserResponse>
+            _mockMapper.Setup(m => m.Map<List<InvitedUserDetailsResponse>>(invitedUsersDetail))
+                .Returns(new List<InvitedUserDetailsResponse>
                 {
-                    new ManagedUserResponse { Id = rpUserId, EmailId = "rp@test.com" },
-                    new ManagedUserResponse { Id = "other-id", EmailId = contributorEmail }
+                    new InvitedUserDetailsResponse { Id = rpUserId, EmailId = "rp@test.com" },
+                    new InvitedUserDetailsResponse { Id = "other-id", EmailId = contributorEmail }
                 });
 
             _mockInvitationService.Setup(s => s.GetInvitedUsersAsRegisteredAsync(rpUserId))
-                .ReturnsAsync(new List<ManagedUserResponse>());
+                .ReturnsAsync(new List<InvitedUserDetailsResponse>());
 
             _mockUserService.Setup(s => s.GetUsersByInvitedEmailsWithDetailsAsync(It.IsAny<List<string>>()))
                 .ReturnsAsync(invitedUsersDetail);
@@ -297,7 +297,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
-            var managedUsers = Assert.IsType<List<ManagedUserResponse>>(okResult.Value);
+            var managedUsers = Assert.IsType<List<InvitedUserDetailsResponse>>(okResult.Value);
 
             // Should only have 1 entry (the contributor) because the RP (resp-user-id) is excluded
             Assert.Single(managedUsers);
@@ -333,13 +333,13 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             };
 
             // 2. Invitations
-            var invitations = new List<ManagedUserResponse>
+            var invitations = new List<InvitedUserDetailsResponse>
             {
-                new ManagedUserResponse { EmailId = email1, Status = "Rejected", InvitedAt = DateTime.Now.AddDays(-5),
+                new InvitedUserDetailsResponse { EmailId = email1, Status = "Rejected", InvitedAt = DateTime.Now.AddDays(-5),
                     HeatNetworks = new List<HeatNetworkInfo> { new HeatNetworkInfo { HnId = networkId } } },
-                new ManagedUserResponse { EmailId = email1, Status = "Invited", InvitedAt = DateTime.Now.AddDays(-2),
+                new InvitedUserDetailsResponse { EmailId = email1, Status = "Invited", InvitedAt = DateTime.Now.AddDays(-2),
                      HeatNetworks = new List<HeatNetworkInfo> { new HeatNetworkInfo { HnId = networkId } } },
-                new ManagedUserResponse { EmailId = email2, Status = "Rejected", InvitedAt = DateTime.Now.AddDays(-1),
+                new InvitedUserDetailsResponse { EmailId = email2, Status = "Rejected", InvitedAt = DateTime.Now.AddDays(-1),
                     HeatNetworks = new List<HeatNetworkInfo> { new HeatNetworkInfo { HnId = networkId } } },
             };
 
@@ -348,9 +348,9 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(s => s.GetUsersByInvitedEmailsWithDetailsAsync(It.IsAny<List<string>>())).ReturnsAsync(registeredUsersDetail);
 
             // FIX: Ensure the mapped object has the ID so FirstOrDefault(x => x.Id == ruser.Id) works
-            _mockMapper.Setup(m => m.Map<List<ManagedUserResponse>>(registeredUsersDetail))
-                .Returns(new List<ManagedUserResponse> {
-            new ManagedUserResponse {
+            _mockMapper.Setup(m => m.Map<List<InvitedUserDetailsResponse>>(registeredUsersDetail))
+                .Returns(new List<InvitedUserDetailsResponse> {
+            new InvitedUserDetailsResponse {
                 Id = "u1-reg-id", // MUST MATCH the Detail ID above
                 EmailId = email1,
                 Status = UserStatus.Active.ToString()
@@ -362,7 +362,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(result.Result);
-            var managedUsers = Assert.IsType<List<ManagedUserResponse>>(okResult.Value);
+            var managedUsers = Assert.IsType<List<InvitedUserDetailsResponse>>(okResult.Value);
 
             // We expect 2 contributors. RP is filtered out by the controller logic.
             Assert.Equal(2, managedUsers.Count);

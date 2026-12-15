@@ -191,14 +191,14 @@ namespace HNTAS.Digital.Core.Tests.Services
             // Arrange
             var hnId = "6a3aa661be3d3d47c69044d6";
 
-            var expectedManagedUserResponse = new ManagedUserResponse
+            var expectedManagedUserResponse = new InvitedUserDetailsResponse
             {
                 Id = "1",
 
             };
 
-            var mockCursor = new Mock<IAsyncCursor<ManagedUserResponse>>();
-            mockCursor.Setup(c => c.Current).Returns(new List<ManagedUserResponse> { expectedManagedUserResponse });
+            var mockCursor = new Mock<IAsyncCursor<InvitedUserDetailsResponse>>();
+            mockCursor.Setup(c => c.Current).Returns(new List<InvitedUserDetailsResponse> { expectedManagedUserResponse });
             mockCursor.SetupSequence(c => c.MoveNext(It.IsAny<CancellationToken>()))
                 .Returns(true)
                 .Returns(false);
@@ -207,7 +207,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .ReturnsAsync(false);
 
             _mockCollection.Setup(c => c.Aggregate(
-                It.IsAny<PipelineDefinition<Invitation, ManagedUserResponse>>(),
+                It.IsAny<PipelineDefinition<Invitation, InvitedUserDetailsResponse>>(),
                 It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()))
                 .Returns(mockCursor.Object);
 
@@ -216,7 +216,7 @@ namespace HNTAS.Digital.Core.Tests.Services
             var result = await _sut.GetInvitedUsersAsRegisteredAsync(hnId);
             // Assert
             _mockCollection.Verify(c => c.Aggregate(
-                It.IsAny<PipelineDefinition<Invitation, ManagedUserResponse>>(),
+                It.IsAny<PipelineDefinition<Invitation, InvitedUserDetailsResponse>>(),
                 It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 

@@ -139,7 +139,7 @@ namespace HNTAS.Core.Api.MappingProfiles
 
             CreateMap<OrganisationDetailResult, OrganisationResponse>();
 
-            CreateMap<UserDetailsResult, ManagedUserResponse>()
+            CreateMap<UserDetailsResult, InvitedUserDetailsResponse>()
              .ForMember(dest => dest.Id, opt => opt.MapFrom(src => src.Id))
              .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.FullName))
              .ForMember(dest => dest.EmailId, opt => opt.MapFrom(src => src.EmailId))

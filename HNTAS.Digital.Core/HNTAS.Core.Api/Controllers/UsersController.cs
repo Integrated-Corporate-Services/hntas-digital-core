@@ -5,7 +5,6 @@ using HNTAS.Core.Api.Extensions;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
-using HNTAS.Core.Api.Models.Contributor;
 using HNTAS.Core.Api.Models.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -728,10 +727,10 @@ public class UsersController : ControllerBase
     // TODO - Not updating because the feature shall be discarded soon. Either update or discard this method, once dhb-690 implemented
     #region managed-users delete/update
     [HttpGet("managed-users")]
-    [ProducesResponseType(typeof(List<ManagedUserResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(List<InvitedUserDetailsResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Produces("application/json")]
-    public async Task<ActionResult<List<ManagedUserResponse>>> GetManagedUsersAsync(string userId, bool networkManagersOnly = false)
+    public async Task<ActionResult<List<InvitedUserDetailsResponse>>> GetManagedUsersAsync(string userId, bool networkManagersOnly = false)
     {
         var user = await _userService.GetUserWithDetailsAsync(userId);
         if (user == null)
@@ -739,13 +738,13 @@ public class UsersController : ControllerBase
             _logger.LogWarning("User with ID {UserId} not found.", userId.ToSafeLog());
             return NotFound();
         }
-        var managedUsers = new List<ManagedUserResponse>();
+        var managedUsers = new List<InvitedUserDetailsResponse>();
 
         // Get invitations and registered users
         var invitations = await _invitationService.GetInvitedUsersAsRegisteredAsync(user.Id);
         var invitedEmails = invitations.Select(i => i.EmailId).Distinct().ToList();
         var invitedUsersDetail = await _userService.GetUsersByInvitedEmailsWithDetailsAsync(invitedEmails);
-        var registeredUsers = _mapper.Map<List<ManagedUserResponse>>(invitedUsersDetail);
+        var registeredUsers = _mapper.Map<List<InvitedUserDetailsResponse>>(invitedUsersDetail);
         foreach (var ruser in registeredUsers)
         {
             var sourceUser = invitedUsersDetail.FirstOrDefault(x => x.Id == ruser.Id);
@@ -815,54 +814,66 @@ public class UsersController : ControllerBase
     }
     #endregion
 
-    [HttpGet("ddh-and-contributors-paginated")]
-    [ProducesResponseType(typeof(PagedResult<ManagedUserResponse>), StatusCodes.Status200OK)]
+    [HttpGet("invited-users-paginated")]
+    [ProducesResponseType(typeof(PagedResult<InvitedUserDetailsResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Produces("application/json")]
-    public async Task<ActionResult<PagedResult<ManagedUserResponse>>> GetDdhAndContributorsPaginated(
+    public async Task<ActionResult<PagedResult<InvitedUserDetailsResponse>>> GetInvitedUsersByRolesPaginated(
         string invitationId,
         string OrganisationId,
+        [FromQuery(Name = "roles")] string[] roles,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] string sortBy = "firstName",
         [FromQuery] string sortDirection = "asc")
     {
+
+        if (roles == null || roles.Length == 0)
+        {
+            return BadRequest("At least one user role must be provided.");
+        }
+
+        var parsedRoles = new List<UserRole>();
+
+        foreach (var role in roles.SelectMany(r => r.Split(',', StringSplitOptions.TrimEntries)))
+        {
+            if (string.IsNullOrWhiteSpace(role) ||
+                !Enum.TryParse<UserRole>(role, true, out var parsedRole) ||
+                !Enum.IsDefined(typeof(UserRole), parsedRole))
+            {
+                return BadRequest($"Invalid user role: {role}");
+            }
+
+            if (!parsedRoles.Contains(parsedRole))
+            {
+                parsedRoles.Add(parsedRole);
+            }
+        }
+
         var userInvitation = await _invitationService.GetByIdAsync(invitationId);
 
-        //var user = await _userService.GetUserWithDetailsAsync(userId);
-        //if (user == null)
-        //{
-        //    _logger.LogWarning("User with ID {UserId} not found.", userId.ToSafeLog());
-        //    return NotFound();
-        //}
-        var managedUsers = new List<ManagedUserResponse>();
+        var managedUsers = new List<InvitedUserDetailsResponse>();
 
-        //var orgId = user.Roles!.Contains(UserRole.ResponsibleParty) ? user.Organisation!.OrgId : user.ActiveContributingOrgId;
-        //var invitedRoles = user.InvitedRoles!.Contains(ContributorRole.DesignatedDutyHolder) ? 
-        //    new List<string> { ContributorRole.DesignatedDutyHolder.ToString() } : 
-        //    new List<string> { ContributorRole.Contributor.ToString() };
-
-        var invitedRoles = new List<string> { ContributorRole.DesignatedDutyHolder.ToString(), ContributorRole.Contributor.ToString() };
-
-        var (invitations, totalCount) = await _invitationService.GetInvitedUsersDdhAndContributorsAsync(OrganisationId, userInvitation.InvitedEmail, invitedRoles, pageNumber, pageSize, sortBy, sortDirection);
+        var (invitations, totalCount) = await _invitationService.GetInvitedUsersByRolesAsync(OrganisationId, userInvitation.InvitedEmail, parsedRoles, pageNumber, pageSize, sortBy, sortDirection);
         
         // get the invitations where the status is accepted
         var acceptedInvitations = invitations.Where(i => i.Status == InvitationStatus.Accepted.ToString()).ToList();
 
-        var usersStatusFromAcceptedInvitation = await _userService.GetActiveUsers(acceptedInvitations);
+        var usersStatusFromAcceptedInvitation = await _userService.GetActiveInvitedUsers(acceptedInvitations);
 
         foreach (var userStatus in usersStatusFromAcceptedInvitation)
         {
-            var invitation = invitations.FirstOrDefault(i => i.EmailId == userStatus.EmailId && i.HeatNetworks!.Any(hn => hn.HnId == (userStatus.HeatNetworks!.FirstOrDefault()?.HnId)));
+            var invitation = acceptedInvitations.FirstOrDefault(i => i.EmailId == userStatus.EmailId && i.HeatNetworks!.Any(hn => hn.HnId == (userStatus.HeatNetworks!.FirstOrDefault()?.HnId)));
             if (invitation != null)
             {
                 invitation.Status = userStatus.Status;
             }
         }
 
-        _logger.LogInformation("Managed users retrieved successfully for invitation ID: {InvitationId}", userInvitation.Id.ToSafeLog());
+        _logger.LogInformation("GetInvitedUsersByRolesPaginated users retrieved successfully for invitation ID: {InvitationId}", userInvitation.Id.ToSafeLog());
+        
 
-        return Ok(new PagedResult<ManagedUserResponse>
+        return Ok(new PagedResult<InvitedUserDetailsResponse>
         {
             Items = invitations,
             TotalCount =  (int)totalCount,

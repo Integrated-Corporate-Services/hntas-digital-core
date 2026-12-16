@@ -247,17 +247,17 @@ namespace HNTAS.Core.Api.Services
             var result = await _usersCollection.UpdateOneAsync(filter, update);
 
             _logger.LogInformation(
-                "Matched={MatchedCount}, Modified={ModifiedCount}",
+                "UpdateUserNetwork Matched={MatchedCount}, Modified={ModifiedCount}",
                 result.MatchedCount,
                 result.ModifiedCount);
         }
 
         // Check if the users have active status against Users collection, if not then update the status to Invited in the response object
-        public async Task<List<ManagedUserResponse>> GetActiveUsers(List<ManagedUserResponse> users)
+        public async Task<List<InvitedUserDetailsResponse>> GetActiveInvitedUsers(List<InvitedUserDetailsResponse> users)
         {
             if (users == null || users.Count == 0)
             {
-                return new List<ManagedUserResponse>();
+                return new List<InvitedUserDetailsResponse>();
             }
 
             var emails = users

@@ -8,7 +8,6 @@ using HNTAS.Core.Api.Models.Contributor;
 using HNTAS.Core.Api.Models.Users;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
-using MongoDB.Bson.Serialization;
 using MongoDB.Driver;
 using System.Data;
 
@@ -85,7 +84,7 @@ namespace HNTAS.Core.Api.Services
                     invitation.Status == Enums.InvitationStatus.Accepted)
                 .ToListAsync();
 
-        public async Task<List<ManagedUserResponse>> GetInvitedUsersAsRegisteredAsync(string inviterUserId)
+        public async Task<List<InvitedUserDetailsResponse>> GetInvitedUsersAsRegisteredAsync(string inviterUserId)
         {
             var inviterObjectId = ObjectId.Parse(inviterUserId);
 
@@ -137,29 +136,54 @@ namespace HNTAS.Core.Api.Services
             };
 
             return await _invitationsCollection
-                .Aggregate<ManagedUserResponse>(pipeline)
+                .Aggregate<InvitedUserDetailsResponse>(pipeline)
                 .ToListAsync();
         }
 
-        public async Task<(List<ManagedUserResponse> items, long totalCount)> GetInvitedUsersDdhAndContributorsAsync(
+        public async Task<(List<InvitedUserDetailsResponse> items, long totalCount)> GetInvitedUsersByRolesAsync(
             string inviterOrgId,
             string invitedEmailId,
-            List<string> invitedRoles,
+            List<UserRole> invitedRoles,
             int pageNumber,
             int pageSize,
             string sortBy,
             string sortDirection)
         {
+            if (pageNumber < 1)
+            {
+                pageNumber = 1;
+            }
+
+            if (pageSize < 1)
+            {
+                pageSize = 10;
+            }
+
+            if (invitedRoles == null || invitedRoles.Count == 0)
+            {
+                throw new ArgumentException(
+                    "At least one user role must be provided.",
+                    nameof(invitedRoles));
+            }
+
+            // Convert user roles to strings for MongoDB filtering
+            var roleNames = invitedRoles
+                .Select(role => role.ToString())
+                .ToList();
+
             var filter = new BsonDocument
             {
                 { "invitedOrgId", inviterOrgId },
                 { "invitedEmail", invitedEmailId },
-                { "invitedRoles", new BsonDocument("$in", new BsonArray(invitedRoles)) }
+                {
+                    "invitedRoles",
+                    new BsonDocument("$in", new BsonArray(roleNames))
+                }
             };
 
             var pipeline = new[]
             {
-                // Match invitations
+                // Match invitations by organisation, email and roles
                 new BsonDocument("$match", filter),
 
                 // Lookup heat network details
@@ -173,16 +197,24 @@ namespace HNTAS.Core.Api.Services
 
                 // Sort
                 new BsonDocument("$sort",
-                    new BsonDocument(sortBy, sortDirection.Equals("asc", StringComparison.OrdinalIgnoreCase) ? 1 : -1)),
+                    new BsonDocument(
+                        sortBy,
+                        string.Equals(
+                            sortDirection,
+                            "asc",
+                            StringComparison.OrdinalIgnoreCase) ? 1 : -1)),
 
-                // Paging
+                // Pagination
                 new BsonDocument("$skip", (pageNumber - 1) * pageSize),
                 new BsonDocument("$limit", pageSize),
 
                 // Projection
                 new BsonDocument("$project", new BsonDocument
                 {
-                    { "_id", new BsonDocument("$toString", "$_id") },
+                    {
+                        "_id",
+                        new BsonDocument("$toString", "$_id")
+                    },
                     {
                         "name",
                         new BsonDocument("$trim",
@@ -190,21 +222,35 @@ namespace HNTAS.Core.Api.Services
                                 new BsonDocument("$concat",
                                     new BsonArray
                                     {
-                                        new BsonDocument("$ifNull", new BsonArray { "$firstName", "" }),
+                                        new BsonDocument("$ifNull",
+                                            new BsonArray { "$firstName", "" }),
                                         " ",
-                                        new BsonDocument("$ifNull", new BsonArray { "$lastName", "" })
+                                        new BsonDocument("$ifNull",
+                                            new BsonArray { "$lastName", "" })
                                     })))
                     },
-                    { "emailId", "$invitedEmail" },
-                    { "invitedAt", "$invitedAt" },
-                    { "status", new BsonDocument("$toString", "$status") },
+                    {
+                        "emailId",
+                        "$invitedEmail"
+                    },
+                    {
+                        "invitedAt",
+                        "$invitedAt"
+                    },
+                    {
+                        "status",
+                        new BsonDocument("$toString", "$status")
+                    },
                     {
                         "roles",
                         new BsonDocument("$map", new BsonDocument
                         {
                             { "input", "$invitedRoles" },
                             { "as", "role" },
-                            { "in", new BsonDocument("$toString", "$$role") }
+                            {
+                                "in",
+                                new BsonDocument("$toString", "$$role")
+                            }
                         })
                     },
                     {
@@ -226,13 +272,16 @@ namespace HNTAS.Core.Api.Services
                 })
             };
 
-            var totalCountResult = await _invitationsCollection.CountDocumentsAsync(filter);
+            // Get total count
+            var totalCount = await _invitationsCollection
+                .CountDocumentsAsync(filter);
 
+            // Get paginated invitations
             var items = await _invitationsCollection
-                .Aggregate<ManagedUserResponse>(pipeline)
+                .Aggregate<InvitedUserDetailsResponse>(pipeline)
                 .ToListAsync();
 
-            return (items, totalCountResult);
+            return (items, totalCount);
         }
 
         // Get invitation by invitedEmailId, invitedHnId, invitedRole
@@ -533,8 +582,8 @@ namespace HNTAS.Core.Api.Services
 
             if (invitedRole == ContributorRole.NetworkManager)
             {
-                subject = NotificationHistorySubjects.NetworkManagerJoined;
-                action = NotificationHistoryActions.NetworkManagers;
+                subject = NotificationHistorySubjects.HeatNetworkManagerJoined;
+                action = NotificationHistoryActions.HeatNetworkManagers;
                 description = $"{user.FirstName} {user.LastName} signed in";
                 notificationType = NotificationHistoryType.NetworkManagerAcceptsInvite;
             }
@@ -641,8 +690,9 @@ namespace HNTAS.Core.Api.Services
         }
 
 
-        public async Task<PagedResult<ContributorResult>> GetGroupedDdhAndContributorsByOrganisationIdAsync(
+        public async Task<PagedResult<GroupedUserResult>> GetGroupedUsersByOrganisationIdAsync(
             string organisationId,
+            List<UserRole> roles,
             int pageNumber,
             int pageSize,
             string? sortBy = "name",
@@ -658,26 +708,40 @@ namespace HNTAS.Core.Api.Services
                 pageSize = 10;
             }
 
+            if (roles == null || roles.Count == 0)
+            {
+                throw new ArgumentException(
+                    "At least one user role must be provided.",
+                    nameof(roles));
+            }
+
+            var roleNames = roles
+                .Select(r => r.ToString())
+                .ToList();
+
             var sortField = sortBy?.ToLowerInvariant() switch
             {
                 "email" => "Email",
+                "organisationname" => "WorkingOrgName",
                 _ => "Name"
             };
 
+            var sortOrder = string.Equals(
+                sortDirection,
+                "asc",
+                StringComparison.OrdinalIgnoreCase) ? 1 : -1;
+
+            // Match invitations by organisation and roles
             var matchStage = new BsonDocument("$match", new BsonDocument
             {
                 { "invitedOrgId", organisationId },
                 {
                     "invitedRoles",
-                    new BsonDocument("$elemMatch",
-                        new BsonDocument("$in", new BsonArray
-                        {
-                            UserRole.DesignatedDutyHolder.ToString(),
-                            UserRole.Contributor.ToString()
-                        }))
+                    new BsonDocument("$in", new BsonArray(roleNames))
                 }
             });
 
+            // Group invitations by person
             var groupStage = new BsonDocument("$group", new BsonDocument
             {
                 {
@@ -696,20 +760,58 @@ namespace HNTAS.Core.Api.Services
                 {
                     "Name",
                     new BsonDocument("$first",
-                        new BsonDocument("$concat",
-                            new BsonArray
-                            {
-                                "$firstName",
-                                " ",
-                                "$lastName"
-                            }))
+                        new BsonDocument("$concat", new BsonArray
+                        {
+                            new BsonDocument("$ifNull",
+                                new BsonArray { "$firstName", "" }),
+                            " ",
+                            new BsonDocument("$ifNull",
+                                new BsonArray { "$lastName", "" })
+                        }))
                 },
-                { "Email", new BsonDocument("$first", "$invitedEmail") },
-                { "OrganisationId", new BsonDocument("$first", "$invitedOrgId") },
-                { "WorkingOrgName", new BsonDocument("$first", "$invitedOrgName") }
+                {
+                    "Email",
+                    new BsonDocument("$first", "$invitedEmail")
+                },
+                {
+                    "OrganisationId",
+                    new BsonDocument("$first", "$invitedOrgId")
+                },
+                {
+                    "WorkingOrgName",
+                    new BsonDocument("$first", "$invitedOrgName")
+                }
             });
 
-                    var projectStage = new BsonDocument("$project", new BsonDocument
+            // Lookup organisation details for fallback name
+            var lookupStage = new BsonDocument("$lookup", new BsonDocument
+            {
+                { "from", "organisations" },
+                { "localField", "OrganisationId" },
+                { "foreignField", "orgId" },
+                { "as", "organisationDetails" }
+            });
+
+            // Use invited organisation name if available,
+            // otherwise use the organisation name from lookup
+            var addFieldsStage = new BsonDocument("$addFields", new BsonDocument
+            {
+                {
+                    "WorkingOrgName",
+                    new BsonDocument("$ifNull", new BsonArray
+                    {
+                        "$WorkingOrgName",
+                        new BsonDocument("$arrayElemAt", new BsonArray
+                        {
+                            "$organisationDetails.name",
+                            0
+                        })
+                    })
+                }
+            });
+
+            // Project required fields
+            var projectStage = new BsonDocument("$project", new BsonDocument
             {
                 { "_id", 0 },
                 { "UserId", 1 },
@@ -719,14 +821,23 @@ namespace HNTAS.Core.Api.Services
                 { "WorkingOrgName", 1 }
             });
 
-            var sortStage = new BsonDocument(
-                "$sort",
-                new BsonDocument(sortField,
-                    string.Equals(sortDirection, "asc", StringComparison.OrdinalIgnoreCase) ? 1 : -1));
+            // Sort before pagination
+            var sortStage = new BsonDocument("$sort", new BsonDocument
+            {
+                { sortField, sortOrder },
+                { "UserId", 1 }
+            });
 
-            var skipStage = new BsonDocument("$skip", (pageNumber - 1) * pageSize);
+            var skipStage = new BsonDocument(
+                "$skip",
+                (pageNumber - 1) * pageSize);
 
-            var limitStage = new BsonDocument("$limit", pageSize);
+            var limitStage = new BsonDocument(
+                "$limit",
+                pageSize);
+
+            var removeSortKeyStage = new BsonDocument("$unset", "SortKey");
+
 
             // Count query
             var countPipeline = new[]
@@ -740,30 +851,35 @@ namespace HNTAS.Core.Api.Services
                 .Aggregate<BsonDocument>(countPipeline)
                 .FirstOrDefaultAsync();
 
-            var totalCount = countResult?.GetValue("count", 0).ToInt32() ?? 0;
+            var totalCount = countResult?
+                .GetValue("count", 0)
+                .ToInt32() ?? 0;
 
             // Data query
             var dataPipeline = new[]
             {
                 matchStage,
                 groupStage,
+                lookupStage,
+                addFieldsStage,
                 projectStage,
                 sortStage,
                 skipStage,
                 limitStage
             };
 
-            var contributors = await _invitationsCollection
-                .Aggregate<ContributorResult>(dataPipeline)
+            var users = await _invitationsCollection
+                .Aggregate<GroupedUserResult>(dataPipeline)
                 .ToListAsync();
 
-            return new PagedResult<ContributorResult>
+            return new PagedResult<GroupedUserResult>
             {
-                Items = contributors,
+                Items = users,
                 TotalCount = totalCount,
                 PageNumber = pageNumber,
                 PageSize = pageSize,
-                TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+                TotalPages = (int)Math.Ceiling(
+                    totalCount / (double)pageSize)
             };
         }
     }

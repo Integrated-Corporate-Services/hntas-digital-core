@@ -235,15 +235,64 @@ namespace HNTAS.Core.Api.Services
             }
         }
 
-        public async Task UpdateUserNetwork(string userId, string hnId, ContributorRole role = ContributorRole.ResponsibleParty)
+        public async Task UpdateUserNetwork(
+            string userId,
+            string hnId,
+            ContributorRole role = ContributorRole.ResponsibleParty)
         {
             var filter = Builders<User>.Filter.Eq(u => u.Id, userId);
-            // update hnRoleMappings array by adding a new mapping with the provided hnId and a default role (e.g., RP)
-            var update = Builders<User>.Update.AddToSet(u => u.HnRoleMappings, new HnRoleMapping
+
+            var user = await _usersCollection
+                .Find(filter)
+                .FirstOrDefaultAsync();
+
+            if (user == null)
             {
-                HnId = hnId,
-                Role = role
-            });
+                _logger.LogWarning(
+                    "UpdateUserNetwork: User not found. UserId={UserId}",
+                    userId);
+
+                return;
+            }
+
+            // New RoleMappings model
+            if (user.RoleMappings?.Any() == true)
+            {
+                // RP and NM have organisation-level access.
+                // No heat-network-specific mapping is required.
+                if (role == ContributorRole.ResponsibleParty ||
+                    role == ContributorRole.NetworkManager)
+                {
+                    _logger.LogInformation(
+                        "Skipping heat network mapping for organisation-level role. UserId={UserId}",
+                        userId);
+
+                    return;
+                }
+
+                // DDH and Contributor require HnId-specific mappings.
+                // Their RoleMappings should be updated using OrgId and HnId.
+                return;
+            }
+
+            // Legacy HnRoleMappings model
+            user.HnRoleMappings ??= new List<HnRoleMapping>();
+
+            bool mappingExists = user.HnRoleMappings.Any(x =>
+                x.HnId == hnId &&
+                x.Role == role);
+
+            if (mappingExists)
+                return;
+
+            var update = Builders<User>.Update.AddToSet(
+                u => u.HnRoleMappings,
+                new HnRoleMapping
+                {
+                    HnId = hnId,
+                    Role = role
+                });
+
             var result = await _usersCollection.UpdateOneAsync(filter, update);
 
             _logger.LogInformation(

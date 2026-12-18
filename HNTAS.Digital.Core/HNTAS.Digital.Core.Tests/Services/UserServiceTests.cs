@@ -478,7 +478,33 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task UpdateUserNetwork_ShouldUpdateUser()
         {
             // Arrange
+            var user = new User
+            {
+                Id = "userId",
+                RoleMappings = new List<RoleMapping>(),
+                HnRoleMappings = new List<HnRoleMapping>()
+            };
+
+            var cursorMock = new Mock<IAsyncCursor<User>>();
+
+            cursorMock
+                .Setup(c => c.Current)
+                .Returns(new List<User> { user });
+
+            cursorMock
+                .SetupSequence(c => c.MoveNextAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true)
+                .ReturnsAsync(false);
+
+            _mockUserCollection
+                .Setup(c => c.FindAsync(
+                    It.IsAny<FilterDefinition<User>>(),
+                    It.IsAny<FindOptions<User, User>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(cursorMock.Object);
+
             var updateResultMock = new Mock<UpdateResult>();
+
             updateResultMock.Setup(r => r.IsAcknowledged).Returns(true);
             updateResultMock.Setup(r => r.MatchedCount).Returns(1);
             updateResultMock.Setup(r => r.ModifiedCount).Returns(1);
@@ -490,11 +516,17 @@ namespace HNTAS.Digital.Core.Tests.Services
                     It.IsAny<UpdateOptions>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(updateResultMock.Object);
-            
+
             // Act
             await _sut.UpdateUserNetwork("userId", "hnId");
+
             // Assert
-            _mockUserCollection.Verify(c => c.UpdateOneAsync(It.IsAny<FilterDefinition<User>>(), It.IsAny<UpdateDefinition<User>>(), It.IsAny<UpdateOptions>(), default), Times.Once);
+            _mockUserCollection.Verify(c => c.UpdateOneAsync(
+                It.IsAny<FilterDefinition<User>>(),
+                It.IsAny<UpdateDefinition<User>>(),
+                It.IsAny<UpdateOptions>(),
+                It.IsAny<CancellationToken>()),
+                Times.Once);
         }
     }
 }

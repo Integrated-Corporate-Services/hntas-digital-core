@@ -431,342 +431,523 @@ namespace HNTAS.Core.Api.Services
         /// Executes the common MongoDB aggregation pipeline to fetch user details.
         /// </summary>
         private IAsyncCursor<UserDetailsResult> GetUsersDetailsPipeline(
-            BsonDocument matchStage)
+    BsonDocument matchStage)
         {
             // Get HnIds belonging to the organisation associated
             // with the current RoleMapping.
-            // Always returns an array, even if the organisation is missing.
-            BsonValue getOrganisationHnIds = new BsonDocument("$ifNull", new BsonArray
+            // Always returns an array, even if the organisation is missing
+            // or hnIds is null or not an array.
+            BsonValue getOrganisationHnIds = new BsonDocument("$let", new BsonDocument
+    {
+        {
+            "vars",
+            new BsonDocument
             {
-                new BsonDocument("$arrayElemAt", new BsonArray
                 {
-                    new BsonDocument("$map", new BsonDocument
+                    "matchedOrg",
+                    new BsonDocument("$arrayElemAt", new BsonArray
                     {
+                        new BsonDocument("$filter", new BsonDocument
                         {
-                            "input",
-                            new BsonDocument("$filter", new BsonDocument
                             {
+                                "input",
+                                new BsonDocument("$ifNull", new BsonArray
                                 {
-                                    "input",
-                                    new BsonDocument("$ifNull", new BsonArray
-                                    {
-                                        "$roleMappingOrganisations",
-                                        new BsonArray()
-                                    })
-                                },
-                                { "as", "org" },
+                                    "$roleMappingOrganisations",
+                                    new BsonArray()
+                                })
+                            },
+                            { "as", "org" },
+                            {
+                                "cond",
+                                new BsonDocument("$eq", new BsonArray
                                 {
-                                    "cond",
-                                    new BsonDocument("$eq", new BsonArray
+                                    "$$org.orgId",
+                                    "$$mapping.orgId"
+                                })
+                            }
+                        }),
+                        0
+                    })
+                }
+            }
+        },
+        {
+            "in",
+            new BsonDocument("$cond", new BsonDocument
+            {
+                {
+                    "if",
+                    new BsonDocument("$isArray", "$$matchedOrg.hnIds")
+                },
+                {
+                    "then",
+                    "$$matchedOrg.hnIds"
+                },
+                {
+                    "else",
+                    new BsonArray()
+                }
+            })
+        }
+    });
+
+            // Ensure legacy roles is always an array.
+            BsonValue safeLegacyRoles = new BsonDocument("$cond", new BsonDocument
+    {
+        {
+            "if",
+            new BsonDocument("$isArray", "$roles")
+        },
+        {
+            "then",
+            "$roles"
+        },
+        {
+            "else",
+            new BsonArray()
+        }
+    });
+
+            var pipeline = new List<BsonDocument>
+    {
+        // Dynamic filter stage
+        matchStage,
+
+        // Determine organisation lookup ID
+        new BsonDocument("$addFields", new BsonDocument
+        {
+            {
+                "organisationLookupId",
+                new BsonDocument("$cond", new BsonDocument
+                {
+                    {
+                        "if",
+                        new BsonDocument("$gt", new BsonArray
+                        {
+                            new BsonDocument("$size",
+                                new BsonDocument("$ifNull", new BsonArray
+                                {
+                                    "$roleMappings",
+                                    new BsonArray()
+                                })),
+                            0
+                        })
+                    },
+                    {
+                        "then",
+                        new BsonDocument("$let", new BsonDocument
+                        {
+                            {
+                                "vars",
+                                new BsonDocument
+                                {
                                     {
-                                        "$$org.orgId",
-                                        "$$mapping.orgId"
-                                    })
+                                        "rpMapping",
+                                        new BsonDocument("$arrayElemAt", new BsonArray
+                                        {
+                                            new BsonDocument("$filter", new BsonDocument
+                                            {
+                                                {
+                                                    "input",
+                                                    new BsonDocument("$ifNull", new BsonArray
+                                                    {
+                                                        "$roleMappings",
+                                                        new BsonArray()
+                                                    })
+                                                },
+                                                { "as", "mapping" },
+                                                {
+                                                    "cond",
+                                                    new BsonDocument("$eq", new BsonArray
+                                                    {
+                                                        "$$mapping.role",
+                                                        UserRole.ResponsibleParty.ToString()
+                                                    })
+                                                }
+                                            }),
+                                            0
+                                        })
+                                    }
                                 }
-                            })
-                        },
-                        { "as", "org" },
-                        {
-                            "in",
-                            new BsonDocument("$ifNull", new BsonArray
+                            },
                             {
-                                "$$org.hnIds",
-                                new BsonArray()
-                            })
-                        }
-                    }),
-                    0
-                }),
-                new BsonArray()
-            });
-
-                    var pipeline = new List<BsonDocument>
-            {
-                // Dynamic filter stage
-                matchStage,
-
-                // Determine organisation lookup ID
-                new BsonDocument("$addFields", new BsonDocument
-                {
+                                "in",
+                                new BsonDocument("$ifNull", new BsonArray
+                                {
+                                    "$$rpMapping.orgId",
+                                    "$activeContributingOrgId"
+                                })
+                            }
+                        })
+                    },
                     {
-                        "organisationLookupId",
+                        "else",
                         new BsonDocument("$cond", new BsonDocument
                         {
                             {
                                 "if",
-                                new BsonDocument("$gt", new BsonArray
+                                new BsonDocument("$in", new BsonArray
                                 {
-                                    new BsonDocument("$size",
-                                        new BsonDocument("$ifNull", new BsonArray
-                                        {
-                                            "$roleMappings",
-                                            new BsonArray()
-                                        })),
-                                    0
+                                    UserRole.ResponsibleParty.ToString(),
+                                    safeLegacyRoles
                                 })
                             },
-                            {
-                                "then",
-                                new BsonDocument("$let", new BsonDocument
-                                {
-                                    {
-                                        "vars",
-                                        new BsonDocument
-                                        {
-                                            {
-                                                "rpMapping",
-                                                new BsonDocument("$arrayElemAt", new BsonArray
-                                                {
-                                                    new BsonDocument("$filter", new BsonDocument
-                                                    {
-                                                        {
-                                                            "input",
-                                                            new BsonDocument("$ifNull", new BsonArray
-                                                            {
-                                                                "$roleMappings",
-                                                                new BsonArray()
-                                                            })
-                                                        },
-                                                        { "as", "mapping" },
-                                                        {
-                                                            "cond",
-                                                            new BsonDocument("$eq", new BsonArray
-                                                            {
-                                                                "$$mapping.role",
-                                                                UserRole.ResponsibleParty.ToString()
-                                                            })
-                                                        }
-                                                    }),
-                                                    0
-                                                })
-                                            }
-                                        }
-                                    },
-                                    {
-                                        "in",
-                                        new BsonDocument("$ifNull", new BsonArray
-                                        {
-                                            "$$rpMapping.orgId",
-                                            "$activeContributingOrgId"
-                                        })
-                                    }
-                                })
-                            },
-                            {
-                                "else",
-                                new BsonDocument("$cond", new BsonDocument
-                                {
-                                    {
-                                        "if",
-                                        new BsonDocument("$in", new BsonArray
-                                        {
-                                            UserRole.ResponsibleParty.ToString(),
-                                            new BsonDocument("$ifNull", new BsonArray
-                                            {
-                                                "$roles",
-                                                new BsonArray()
-                                            })
-                                        })
-                                    },
-                                    { "then", "$orgId" },
-                                    { "else", "$activeContributingOrgId" }
-                                })
-                            }
+                            { "then", "$orgId" },
+                            { "else", "$activeContributingOrgId" }
                         })
                     }
-                }),
+                })
+            }
+        }),
 
-                // Organisation lookup
-                new BsonDocument("$lookup", new BsonDocument
+        // Organisation lookup
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "organisations" },
+            { "localField", "organisationLookupId" },
+            { "foreignField", "orgId" },
+            { "as", "organisationDetails" }
+        }),
+
+        new BsonDocument("$unwind", new BsonDocument
+        {
+            { "path", "$organisationDetails" },
+            { "preserveNullAndEmptyArrays", true }
+        }),
+
+        // Organisation heat networks
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "heat_networks" },
+            { "localField", "organisationDetails.hnIds" },
+            { "foreignField", "hnId" },
+            { "as", "organisationHeatNetworkDetails" }
+        }),
+
+        // Legacy HnRoleMappings lookup
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "heat_networks" },
+            { "localField", "hnRoleMappings.hnId" },
+            { "foreignField", "hnId" },
+            { "as", "mappedHeatNetworks" }
+        }),
+
+        // Invitations lookup
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "invitations" },
+            { "localField", "emailId" },
+            { "foreignField", "invitedEmail" },
+            { "as", "userInvitations" }
+        }),
+
+        // Specific heat networks from RoleMappings.HnId
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "heat_networks" },
+            { "localField", "roleMappings.hnId" },
+            { "foreignField", "hnId" },
+            { "as", "mappedRoleMappingHeatNetworks" }
+        }),
+
+        // Organisations referenced by RoleMappings
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "organisations" },
+            { "localField", "roleMappings.orgId" },
+            { "foreignField", "orgId" },
+            { "as", "roleMappingOrganisations" }
+        }),
+
+        // Heat networks belonging to RoleMapping organisations
+        new BsonDocument("$lookup", new BsonDocument
+        {
+            { "from", "heat_networks" },
+            { "localField", "roleMappingOrganisations.hnIds" },
+            { "foreignField", "hnId" },
+            { "as", "roleMappingOrganisationHeatNetworks" }
+        }),
+
+        // Final projection
+        new BsonDocument("$project", new BsonDocument
+        {
+            { "_id", new BsonDocument("$toString", "$_id") },
+            { "oneloginId", 1 },
+            { "firstName", 1 },
+            { "lastName", 1 },
+            { "emailId", 1 },
+            { "jobTitle", 1 },
+            { "preferredContactType", 1 },
+            { "landlineNumber", 1 },
+            { "contactNumberExtension", 1 },
+
+            {
+                "mobileNumber",
+                new BsonDocument("$ifNull", new BsonArray
                 {
-                    { "from", "organisations" },
-                    { "localField", "organisationLookupId" },
-                    { "foreignField", "orgId" },
-                    { "as", "organisationDetails" }
-                }),
+                    "$mobileNumber",
+                    BsonNull.Value
+                })
+            },
 
-                new BsonDocument("$unwind", new BsonDocument
+            { "roles", 1 },
+            { "status", 1 },
+            { "contributingOrganisations", 1 },
+            { "activeContributingOrgId", 1 },
+            { "workingOrgName", 1 },
+
+            // Accepted invitation roles
+            {
+                "invitedRoles",
+                new BsonDocument("$setUnion", new BsonArray
                 {
-                    { "path", "$organisationDetails" },
-                    { "preserveNullAndEmptyArrays", true }
-                }),
-
-                // Organisation heat networks
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "heat_networks" },
-                    { "localField", "organisationDetails.hnIds" },
-                    { "foreignField", "hnId" },
-                    { "as", "organisationHeatNetworkDetails" }
-                }),
-
-                // Legacy HnRoleMappings lookup
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "heat_networks" },
-                    { "localField", "hnRoleMappings.hnId" },
-                    { "foreignField", "hnId" },
-                    { "as", "mappedHeatNetworks" }
-                }),
-
-                // Invitations lookup
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "invitations" },
-                    { "localField", "emailId" },
-                    { "foreignField", "invitedEmail" },
-                    { "as", "userInvitations" }
-                }),
-
-                // Specific heat networks from RoleMappings.HnId
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "heat_networks" },
-                    { "localField", "roleMappings.hnId" },
-                    { "foreignField", "hnId" },
-                    { "as", "mappedRoleMappingHeatNetworks" }
-                }),
-
-                // Organisations referenced by RoleMappings
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "organisations" },
-                    { "localField", "roleMappings.orgId" },
-                    { "foreignField", "orgId" },
-                    { "as", "roleMappingOrganisations" }
-                }),
-
-                // Heat networks belonging to RoleMapping organisations
-                new BsonDocument("$lookup", new BsonDocument
-                {
-                    { "from", "heat_networks" },
-                    { "localField", "roleMappingOrganisations.hnIds" },
-                    { "foreignField", "hnId" },
-                    { "as", "roleMappingOrganisationHeatNetworks" }
-                }),
-
-                // Final projection
-                new BsonDocument("$project", new BsonDocument
-                {
-                    { "_id", new BsonDocument("$toString", "$_id") },
-                    { "oneloginId", 1 },
-                    { "firstName", 1 },
-                    { "lastName", 1 },
-                    { "emailId", 1 },
-                    { "jobTitle", 1 },
-                    { "preferredContactType", 1 },
-                    { "landlineNumber", 1 },
-                    { "contactNumberExtension", 1 },
-
+                    new BsonDocument("$reduce", new BsonDocument
                     {
-                        "mobileNumber",
-                        new BsonDocument("$ifNull", new BsonArray
                         {
-                            "$mobileNumber",
+                            "input",
+                            new BsonDocument("$ifNull", new BsonArray
+                            {
+                                new BsonDocument("$map", new BsonDocument
+                                {
+                                    {
+                                        "input",
+                                        new BsonDocument("$filter", new BsonDocument
+                                        {
+                                            { "input", "$userInvitations" },
+                                            { "as", "invitation" },
+                                            {
+                                                "cond",
+                                                new BsonDocument("$and", new BsonArray
+                                                {
+                                                    new BsonDocument("$eq", new BsonArray
+                                                    {
+                                                        "$$invitation.invitedOrgId",
+                                                        "$organisationLookupId"
+                                                    }),
+                                                    new BsonDocument("$eq", new BsonArray
+                                                    {
+                                                        "$$invitation.status",
+                                                        "Accepted"
+                                                    })
+                                                })
+                                            }
+                                        })
+                                    },
+                                    { "as", "invitation" },
+                                    { "in", "$$invitation.invitedRoles" }
+                                }),
+                                new BsonArray()
+                            })
+                        },
+                        { "initialValue", new BsonArray() },
+                        {
+                            "in",
+                            new BsonDocument("$concatArrays", new BsonArray
+                            {
+                                "$$value",
+                                new BsonDocument("$ifNull", new BsonArray
+                                {
+                                    "$$this",
+                                    new BsonArray()
+                                })
+                            })
+                        }
+                    }),
+                    new BsonArray()
+                })
+            },
+
+            // Organisation projection
+            {
+                "organisation",
+                new BsonDocument("$cond", new BsonDocument
+                {
+                    {
+                        "if",
+                        new BsonDocument("$eq", new BsonArray
+                        {
+                            new BsonDocument("$ifNull", new BsonArray
+                            {
+                                "$organisationDetails",
+                                BsonNull.Value
+                            }),
                             BsonNull.Value
                         })
                     },
-
-                    { "roles", 1 },
-                    { "status", 1 },
-                    { "contributingOrganisations", 1 },
-                    { "activeContributingOrgId", 1 },
-                    { "workingOrgName", 1 },
-
-                    // Accepted invitation roles
+                    { "then", BsonNull.Value },
                     {
-                        "invitedRoles",
-                        new BsonDocument("$setUnion", new BsonArray
+                        "else",
+                        new BsonDocument
                         {
-                            new BsonDocument("$reduce", new BsonDocument
+                            { "orgId", "$organisationDetails.orgId" },
+                            { "name", "$organisationDetails.name" },
+                            { "companiesHouseNumber", "$organisationDetails.companiesHouseNumber" },
+                            { "type", "$organisationDetails.type" },
+                            { "registeredAddress", "$organisationDetails.registeredAddress" },
+
                             {
+                                "heatNetworks",
+                                new BsonDocument("$map", new BsonDocument
                                 {
-                                    "input",
-                                    new BsonDocument("$ifNull", new BsonArray
+                                    { "input", "$organisationHeatNetworkDetails" },
+                                    { "as", "hn" },
                                     {
+                                        "in",
+                                        new BsonDocument
+                                        {
+                                            { "hnId", "$$hn.hnId" },
+                                            { "name", "$$hn.name" },
+                                            { "location", "$$hn.location" }
+                                        }
+                                    }
+                                })
+                            }
+                        }
+                    }
+                })
+            },
+
+            // Legacy HnRoleMappings projection
+            {
+                "hnRoleMappings",
+                new BsonDocument("$map", new BsonDocument
+                {
+                    {
+                        "input",
+                        new BsonDocument("$ifNull", new BsonArray
+                        {
+                            "$hnRoleMappings",
+                            new BsonArray()
+                        })
+                    },
+                    { "as", "mapping" },
+                    {
+                        "in",
+                        new BsonDocument
+                        {
+                            { "role", "$$mapping.role" },
+
+                            {
+                                "heatNetwork",
+                                new BsonDocument("$arrayElemAt", new BsonArray
+                                {
+                                    new BsonDocument("$map", new BsonDocument
+                                    {
+                                        {
+                                            "input",
+                                            new BsonDocument("$filter", new BsonDocument
+                                            {
+                                                { "input", "$mappedHeatNetworks" },
+                                                { "as", "details" },
+                                                {
+                                                    "cond",
+                                                    new BsonDocument("$eq", new BsonArray
+                                                    {
+                                                        "$$details.hnId",
+                                                        "$$mapping.hnId"
+                                                    })
+                                                }
+                                            })
+                                        },
+                                        { "as", "matchedHn" },
+                                        {
+                                            "in",
+                                            new BsonDocument
+                                            {
+                                                { "hnId", "$$matchedHn.hnId" },
+                                                { "name", "$$matchedHn.name" },
+                                                { "location", "$$matchedHn.location" },
+                                                { "orgId", "$$matchedHn.orgId" }
+                                            }
+                                        }
+                                    }),
+                                    0
+                                })
+                            }
+                        }
+                    }
+                })
+            },
+
+            // New RoleMappings projection
+            {
+                "roleMappings",
+                new BsonDocument("$map", new BsonDocument
+                {
+                    {
+                        "input",
+                        new BsonDocument("$ifNull", new BsonArray
+                        {
+                            "$roleMappings",
+                            new BsonArray()
+                        })
+                    },
+                    { "as", "mapping" },
+
+                    {
+                        "in",
+                        new BsonDocument
+                        {
+                            { "orgId", "$$mapping.orgId" },
+                            { "role", "$$mapping.role" },
+
+                            {
+                                "heatNetworks",
+                                new BsonDocument("$cond", new BsonDocument
+                                {
+                                    // Organisation-level RP/NM:
+                                    // HnId is null, so return all networks
+                                    // belonging to the mapping's organisation.
+                                    {
+                                        "if",
+                                        new BsonDocument("$and", new BsonArray
+                                        {
+                                            new BsonDocument("$eq", new BsonArray
+                                            {
+                                                new BsonDocument("$ifNull", new BsonArray
+                                                {
+                                                    "$$mapping.hnId",
+                                                    BsonNull.Value
+                                                }),
+                                                BsonNull.Value
+                                            }),
+                                            new BsonDocument("$in", new BsonArray
+                                            {
+                                                "$$mapping.role",
+                                                new BsonArray
+                                                {
+                                                    UserRole.ResponsibleParty.ToString(),
+                                                    UserRole.NetworkManager.ToString()
+                                                }
+                                            })
+                                        })
+                                    },
+
+                                    {
+                                        "then",
                                         new BsonDocument("$map", new BsonDocument
                                         {
                                             {
                                                 "input",
                                                 new BsonDocument("$filter", new BsonDocument
                                                 {
-                                                    { "input", "$userInvitations" },
-                                                    { "as", "invitation" },
+                                                    {
+                                                        "input",
+                                                        "$roleMappingOrganisationHeatNetworks"
+                                                    },
+                                                    { "as", "hn" },
                                                     {
                                                         "cond",
-                                                        new BsonDocument("$and", new BsonArray
+                                                        new BsonDocument("$in", new BsonArray
                                                         {
-                                                            new BsonDocument("$eq", new BsonArray
-                                                            {
-                                                                "$$invitation.invitedOrgId",
-                                                                "$organisationLookupId"
-                                                            }),
-                                                            new BsonDocument("$eq", new BsonArray
-                                                            {
-                                                                "$$invitation.status",
-                                                                "Accepted"
-                                                            })
+                                                            "$$hn.hnId",
+                                                            getOrganisationHnIds
                                                         })
                                                     }
                                                 })
                                             },
-                                            { "as", "invitation" },
-                                            { "in", "$$invitation.invitedRoles" }
-                                        }),
-                                        new BsonArray()
-                                    })
-                                },
-                                { "initialValue", new BsonArray() },
-                                {
-                                    "in",
-                                    new BsonDocument("$concatArrays", new BsonArray
-                                    {
-                                        "$$value",
-                                        new BsonDocument("$ifNull", new BsonArray
-                                        {
-                                            "$$this",
-                                            new BsonArray()
-                                        })
-                                    })
-                                }
-                            }),
-                            new BsonArray()
-                        })
-                    },
-
-                    // Organisation projection
-                    {
-                        "organisation",
-                        new BsonDocument("$cond", new BsonDocument
-                        {
-                            {
-                                "if",
-                                new BsonDocument("$eq", new BsonArray
-                                {
-                                    new BsonDocument("$ifNull", new BsonArray
-                                    {
-                                        "$organisationDetails",
-                                        BsonNull.Value
-                                    }),
-                                    BsonNull.Value
-                                })
-                            },
-                            { "then", BsonNull.Value },
-                            {
-                                "else",
-                                new BsonDocument
-                                {
-                                    { "orgId", "$organisationDetails.orgId" },
-                                    { "name", "$organisationDetails.name" },
-                                    { "companiesHouseNumber", "$organisationDetails.companiesHouseNumber" },
-                                    { "type", "$organisationDetails.type" },
-                                    { "registeredAddress", "$organisationDetails.registeredAddress" },
-
-                                    {
-                                        "heatNetworks",
-                                        new BsonDocument("$map", new BsonDocument
-                                        {
-                                            { "input", "$organisationHeatNetworkDetails" },
                                             { "as", "hn" },
                                             {
                                                 "in",
@@ -774,221 +955,65 @@ namespace HNTAS.Core.Api.Services
                                                 {
                                                     { "hnId", "$$hn.hnId" },
                                                     { "name", "$$hn.name" },
-                                                    { "location", "$$hn.location" }
+                                                    { "orgId", "$$mapping.orgId" }
                                                 }
                                             }
                                         })
-                                    }
-                                }
-                            }
-                        })
-                    },
+                                    },
 
-                    // Legacy HnRoleMappings projection
-                    {
-                        "hnRoleMappings",
-                        new BsonDocument("$map", new BsonDocument
-                        {
-                            {
-                                "input",
-                                new BsonDocument("$ifNull", new BsonArray
-                                {
-                                    "$hnRoleMappings",
-                                    new BsonArray()
-                                })
-                            },
-                            { "as", "mapping" },
-                            {
-                                "in",
-                                new BsonDocument
-                                {
-                                    { "role", "$$mapping.role" },
-
+                                    // Heat-network-specific DDH/Contributor:
+                                    // Return only the mapped network.
                                     {
-                                        "heatNetwork",
-                                        new BsonDocument("$arrayElemAt", new BsonArray
+                                        "else",
+                                        new BsonDocument("$map", new BsonDocument
                                         {
-                                            new BsonDocument("$map", new BsonDocument
                                             {
+                                                "input",
+                                                new BsonDocument("$filter", new BsonDocument
                                                 {
-                                                    "input",
-                                                    new BsonDocument("$filter", new BsonDocument
                                                     {
-                                                        { "input", "$mappedHeatNetworks" },
-                                                        { "as", "details" },
+                                                        "input",
+                                                        "$mappedRoleMappingHeatNetworks"
+                                                    },
+                                                    { "as", "hn" },
+                                                    {
+                                                        "cond",
+                                                        new BsonDocument("$and", new BsonArray
                                                         {
-                                                            "cond",
                                                             new BsonDocument("$eq", new BsonArray
                                                             {
-                                                                "$$details.hnId",
+                                                                "$$hn.hnId",
                                                                 "$$mapping.hnId"
+                                                            }),
+                                                            new BsonDocument("$in", new BsonArray
+                                                            {
+                                                                "$$hn.hnId",
+                                                                getOrganisationHnIds
                                                             })
-                                                        }
-                                                    })
-                                                },
-                                                { "as", "matchedHn" },
-                                                {
-                                                    "in",
-                                                    new BsonDocument
-                                                    {
-                                                        { "hnId", "$$matchedHn.hnId" },
-                                                        { "name", "$$matchedHn.name" },
-                                                        { "location", "$$matchedHn.location" },
-                                                        { "orgId", "$$matchedHn.orgId" }
+                                                        })
                                                     }
+                                                })
+                                            },
+                                            { "as", "hn" },
+                                            {
+                                                "in",
+                                                new BsonDocument
+                                                {
+                                                    { "hnId", "$$hn.hnId" },
+                                                    { "name", "$$hn.name" },
+                                                    { "orgId", "$$mapping.orgId" }
                                                 }
-                                            }),
-                                            0
-                                        })
-                                    }
-                                }
-                            }
-                        })
-                    },
-
-                    // New RoleMappings projection
-                    {
-                        "roleMappings",
-                        new BsonDocument("$map", new BsonDocument
-                        {
-                            {
-                                "input",
-                                new BsonDocument("$ifNull", new BsonArray
-                                {
-                                    "$roleMappings",
-                                    new BsonArray()
-                                })
-                            },
-                            { "as", "mapping" },
-
-                            {
-                                "in",
-                                new BsonDocument
-                                {
-                                    { "orgId", "$$mapping.orgId" },
-                                    { "role", "$$mapping.role" },
-
-                                    {
-                                        "heatNetworks",
-                                        new BsonDocument("$cond", new BsonDocument
-                                        {
-                                            // Organisation-level RP/NM:
-                                            // HnId is null, so return all networks
-                                            // belonging to the mapping's organisation.
-                                            {
-                                                "if",
-                                                new BsonDocument("$and", new BsonArray
-                                                {
-                                                    new BsonDocument("$eq", new BsonArray
-                                                    {
-                                                        new BsonDocument("$ifNull", new BsonArray
-                                                        {
-                                                            "$$mapping.hnId",
-                                                            BsonNull.Value
-                                                        }),
-                                                        BsonNull.Value
-                                                    }),
-                                                    new BsonDocument("$in", new BsonArray
-                                                    {
-                                                        "$$mapping.role",
-                                                        new BsonArray
-                                                        {
-                                                            UserRole.ResponsibleParty.ToString(),
-                                                            UserRole.NetworkManager.ToString()
-                                                        }
-                                                    })
-                                                })
-                                            },
-
-                                            {
-                                                "then",
-                                                new BsonDocument("$map", new BsonDocument
-                                                {
-                                                    {
-                                                        "input",
-                                                        new BsonDocument("$filter", new BsonDocument
-                                                        {
-                                                            {
-                                                                "input",
-                                                                "$roleMappingOrganisationHeatNetworks"
-                                                            },
-                                                            { "as", "hn" },
-                                                            {
-                                                                "cond",
-                                                                new BsonDocument("$in", new BsonArray
-                                                                {
-                                                                    "$$hn.hnId",
-                                                                    getOrganisationHnIds
-                                                                })
-                                                            }
-                                                        })
-                                                    },
-                                                    { "as", "hn" },
-                                                    {
-                                                        "in",
-                                                        new BsonDocument
-                                                        {
-                                                            { "hnId", "$$hn.hnId" },
-                                                            { "name", "$$hn.name" },
-                                                            { "orgId", "$$mapping.orgId" }
-                                                        }
-                                                    }
-                                                })
-                                            },
-
-                                            // Heat-network-specific DDH/Contributor:
-                                            // Return only the mapped network.
-                                            {
-                                                "else",
-                                                new BsonDocument("$map", new BsonDocument
-                                                {
-                                                    {
-                                                        "input",
-                                                        new BsonDocument("$filter", new BsonDocument
-                                                        {
-                                                            {
-                                                                "input",
-                                                                "$mappedRoleMappingHeatNetworks"
-                                                            },
-                                                            { "as", "hn" },
-                                                            {
-                                                                "cond",
-                                                                new BsonDocument("$and", new BsonArray
-                                                                {
-                                                                    new BsonDocument("$eq", new BsonArray
-                                                                    {
-                                                                        "$$hn.hnId",
-                                                                        "$$mapping.hnId"
-                                                                    }),
-                                                                    new BsonDocument("$in", new BsonArray
-                                                                    {
-                                                                        "$$hn.hnId",
-                                                                        getOrganisationHnIds
-                                                                    })
-                                                                })
-                                                            }
-                                                        })
-                                                    },
-                                                    { "as", "hn" },
-                                                    {
-                                                        "in",
-                                                        new BsonDocument
-                                                        {
-                                                            { "hnId", "$$hn.hnId" },
-                                                            { "name", "$$hn.name" },
-                                                            { "orgId", "$$mapping.orgId" }
-                                                        }
-                                                    }
-                                                })
                                             }
                                         })
                                     }
-                                }
+                                })
                             }
-                        })
+                        }
                     }
                 })
-            };
+            }
+        })
+    };
 
             return _usersCollection.Aggregate<UserDetailsResult>(pipeline);
         }

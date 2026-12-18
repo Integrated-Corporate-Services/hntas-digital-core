@@ -4,6 +4,7 @@ using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Data.Models.Arms.Submission;
 using HNTAS.Core.Api.Data.Models.External;
 using HNTAS.Core.Api.Enums;
+using HNTAS.Core.Api.Extensions;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models.AssignedAssessor;
@@ -365,7 +366,7 @@ namespace HNTAS.Core.Api.Services
                 {
                     _logger.LogWarning(
                         "User not found for id {UserId}",
-                        existingNetworkRequest.UserId);
+                        existingNetworkRequest.UserId.ToSafeLog());
 
                     return response;
                 }
@@ -481,7 +482,7 @@ namespace HNTAS.Core.Api.Services
 
                 _logger.LogInformation(
                     "Retrieved existing network records for UserId={UserId}",
-                    existingNetworkRequest.UserId);
+                    existingNetworkRequest.UserId.ToSafeLog());
 
                 return response;
             }

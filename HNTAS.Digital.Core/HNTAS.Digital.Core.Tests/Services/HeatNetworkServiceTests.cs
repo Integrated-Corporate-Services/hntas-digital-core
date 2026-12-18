@@ -5,11 +5,9 @@ using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models.AssignedAssessor;
 using HNTAS.Core.Api.Models.HeatNetwork;
-using HNTAS.Core.Api.Models.Users;
 using HNTAS.Core.Api.Services;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using MongoDB.Bson;
 using MongoDB.Driver;
 using Moq;
 
@@ -23,6 +21,7 @@ namespace HNTAS.Digital.Core.Tests.Services
         private readonly Mock<ILogger<HeatNetworkService>> _mockLogger;
         private readonly Mock<IOptions<AWSDocDbSettings>> _mockDbSettings;
         private readonly Mock<IUserService> _mockUserService;
+        private readonly Mock<IOrganisationService> _mockOrganisationService;
         private readonly HeatNetworkService _sut;
 
         public HeatNetworkServiceTests()
@@ -33,6 +32,8 @@ namespace HNTAS.Digital.Core.Tests.Services
             _mockLogger = new Mock<ILogger<HeatNetworkService>>();
             _mockDbSettings = new Mock<IOptions<AWSDocDbSettings>>();
             _mockUserService = new Mock<IUserService>();
+            _mockOrganisationService = new Mock<IOrganisationService>();
+
             var settings = new AWSDocDbSettings
             {
                 HeatNetworksCollectionName = "heat_networks"
@@ -42,7 +43,7 @@ namespace HNTAS.Digital.Core.Tests.Services
             // Setup the mock database to return the mock collection
             _mockDatabase.Setup(db => db.GetCollection<HeatNetwork>(It.IsAny<string>(), null))
                 .Returns(_mockCollection.Object);
-            _sut = new HeatNetworkService(_mockDbSettings.Object, _mockDatabase.Object, _mockLogger.Object, _mockAuditService.Object, _mockUserService.Object);
+            _sut = new HeatNetworkService(_mockDbSettings.Object, _mockDatabase.Object, _mockLogger.Object, _mockAuditService.Object, _mockUserService.Object, _mockOrganisationService.Object);
         }
 
         [Fact]

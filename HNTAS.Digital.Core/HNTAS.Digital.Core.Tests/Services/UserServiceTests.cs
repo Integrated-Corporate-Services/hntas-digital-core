@@ -1,9 +1,8 @@
 ﻿using HNTAS.Core.Api.Configuration;
 using HNTAS.Core.Api.Data.Models;
-using HNTAS.Core.Api.Enums;
-using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
 using HNTAS.Core.Api.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
@@ -20,6 +19,7 @@ namespace HNTAS.Digital.Core.Tests.Services
         private readonly Mock<IMongoCollection<Organisation>> _mockOrgCollection;
         private readonly Mock<IMongoDatabase> _mockDatabase;
         private readonly Mock<IOptions<AWSDocDbSettings>> _mockSettings;
+        private readonly Mock<IConfiguration> _mockConfiguration;
         private readonly UserService _sut;
 
         public UserServiceTests()
@@ -34,6 +34,8 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .Returns(_mockUserCollection.Object);
             _mockDatabase.Setup(db => db.GetCollection<Organisation>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings?>()))
                 .Returns(_mockOrgCollection.Object);
+            _mockConfiguration = new Mock<IConfiguration>();
+
             // Setup the mock settings to return a dummy connection string
             var settings = new AWSDocDbSettings
             {
@@ -44,7 +46,7 @@ namespace HNTAS.Digital.Core.Tests.Services
             _mockSettings.Setup(s => s.Value).Returns(settings);
 
             // Initialize the UserService with the mocked dependencies
-            _sut = new UserService(_mockDatabase.Object, _mockSettings.Object, _mockLogger.Object );
+            _sut = new UserService(_mockDatabase.Object, _mockSettings.Object, _mockLogger.Object, _mockConfiguration.Object);
         }
 
         [Fact]

@@ -261,7 +261,7 @@ namespace HNTAS.Core.Api.Services
             var useRoleMappings = _configuration.GetValue<bool>("FeatureFlags:UseRoleMappings");
 
             // New RoleMappings model
-            if (useRoleMappings)
+            if (useRoleMappings && user.RoleMappings?.Any() == true)
             {
                 // RP and NM have organisation-level access.
                 // No heat-network-specific mapping is required.

@@ -1,4 +1,5 @@
-﻿using HNTAS.Core.Api.Enums;
+﻿using HNTAS.Core.Api.Data.Models;
+using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Models.Users;
 using MongoDB.Bson;
@@ -113,6 +114,14 @@ namespace HNTAS.Core.Api.Models
 
         [BsonElement("orgId")]
         public string? OrgId { get; set; }
+
+        // Expose EC details in the response DTO
+        [BsonElement("ecDetails")]
+        public ECDetails? ECDetails { get; set; }
+
+        // Expose the structured address instead of a single location string
+        [BsonElement("address")]
+        public RegisteredAddress? Address { get; set; }
     }
 }
 

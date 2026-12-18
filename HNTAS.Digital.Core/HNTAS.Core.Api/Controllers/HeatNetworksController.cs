@@ -31,8 +31,19 @@ namespace HNTAS.Core.Api.Controllers
         private readonly IInvitationService _invitationService;
         private readonly IOrganisationService _organisationService;
         private readonly INotificationHistoryService _notificationHistoryService;
+        private readonly IConfiguration _configuration;
 
-        public HeatNetworksController(IHeatNetworkService hnService, ILogger<HeatNetworksController> logger, ICounterService counterService, IMapper mapper, IUserService userService, IEmailService emailService, IInvitationService invitationService, IAuditService auditService, IOrganisationService organisationService, INotificationHistoryService notificationHistoryService)
+        public HeatNetworksController(IHeatNetworkService hnService, 
+            ILogger<HeatNetworksController> logger, 
+            ICounterService counterService, 
+            IMapper mapper, 
+            IUserService userService, 
+            IEmailService emailService, 
+            IInvitationService invitationService, 
+            IAuditService auditService, 
+            IOrganisationService organisationService, 
+            INotificationHistoryService notificationHistoryService, 
+            IConfiguration configuration)
         {
             _hnService = hnService;
             _logger = logger;
@@ -44,6 +55,7 @@ namespace HNTAS.Core.Api.Controllers
             _invitationService = invitationService;
             _notificationHistoryService = notificationHistoryService;
             _organisationService = organisationService;
+            _configuration = configuration;
         }
 
         /// <summary>
@@ -174,18 +186,78 @@ namespace HNTAS.Core.Api.Controllers
             try
             {
                 var userDetails = await _userService.GetByIdAsync(userId);
-                if (userDetails == null || userDetails.HnRoleMappings == null || !userDetails.HnRoleMappings.Any())
+
+                if (userDetails == null)
                 {
-                    return NotFound("User or user role mappings not found.");
+                    return NotFound("User not found.");
                 }
 
-                // Collect all HnIds for the user
-                var hnIds = userDetails.HnRoleMappings.Select(x => x.HnId).Distinct().ToList();
+                var hnIds = new List<string>();
+                string? orgId;
 
-                var orgId = userDetails.Roles.Contains(UserRole.ResponsibleParty) ? userDetails.OrgId : userDetails.ActiveContributingOrgId;
-                // Fetch paginated data from MongoDB
-                var (heatNetworks, totalCount) = await _hnService.GetByHnIdsAndRegistrationSourcePaginatedAsync(
-                    hnIds, orgId!, registrationSource, pageNumber, pageSize, sortBy, sortDirection);
+                if (userDetails.RoleMappings?.Any() == true)
+                {
+                    // New RoleMappings model
+                    var roleMappings = userDetails.RoleMappings;
+
+                    var rpMapping = roleMappings.FirstOrDefault(r =>
+                        r.Role == UserRole.ResponsibleParty);
+
+                    orgId = rpMapping?.OrgId ?? userDetails.ActiveContributingOrgId;
+
+                    var mappings = roleMappings
+                        .Where(r => r.OrgId == orgId)
+                        .ToList();
+
+                    if (mappings.Any(r => r.HnId == null))
+                    {
+                        // Organisation-level role: all heat networks
+                        var organisation = await _organisationService.GetByOrgIdAsync(orgId);
+
+                        hnIds = organisation?.HnIds?.ToList() ?? new List<string>();
+                    }
+                    else
+                    {
+                        // Heat-network-specific roles
+                        hnIds = mappings
+                            .Where(r => !string.IsNullOrWhiteSpace(r.HnId))
+                            .Select(r => r.HnId!)
+                            .Distinct()
+                            .ToList();
+                    }
+                }
+                else
+                {
+                    // Legacy HnRoleMappings
+                    if (userDetails.HnRoleMappings?.Any() != true)
+                    {
+                        return NotFound("User role mappings not found.");
+                    }
+
+                    hnIds = userDetails.HnRoleMappings
+                        .Select(r => r.HnId)
+                        .Distinct()
+                        .ToList();
+
+                    orgId = userDetails.Roles?.Contains(UserRole.ResponsibleParty) == true
+                        ? userDetails.OrgId
+                        : userDetails.ActiveContributingOrgId;
+                }
+
+                if (string.IsNullOrWhiteSpace(orgId))
+                {
+                    return BadRequest("Organisation ID not found.");
+                }
+
+                var (heatNetworks, totalCount) =
+                    await _hnService.GetByHnIdsAndRegistrationSourcePaginatedAsync(
+                        hnIds,
+                        orgId,
+                        registrationSource,
+                        pageNumber,
+                        pageSize,
+                        sortBy,
+                        sortDirection);
 
                 var result = new PagedResult<UserNetworkDetailsResponse>
                 {
@@ -267,46 +339,130 @@ namespace HNTAS.Core.Api.Controllers
                 await _hnService.CreateAsync(heatNetworkDetails, true);
                 _logger.LogInformation("New heat network initially registered: {HNID} (DB Id: {Id})", heatNetworkDetails.HnId.ToSafeLog(), heatNetworkDetails.Id.ToSafeLog());
 
-                ContributorRole role = ContributorRole.NetworkManager;
-                if (user.Roles!.Contains(UserRole.ResponsibleParty))
+                bool useRoleMappings = _configuration.GetValue<bool>("FeatureFlags:UseRoleMappings");
+
+                // Get organisation details
+                var orgDetails = await _organisationService
+                    .GetByOrgIdAsync(heatNetworkDetails.OrgId);
+
+                string oranisationName = orgDetails?.Name ?? string.Empty;
+
+                // Determine whether the creator is RP or NM
+                bool isResponsibleParty =
+                    user.RoleMappings?.Any(x =>
+                        x.Role == UserRole.ResponsibleParty.ToString() &&
+                        x.OrgId == heatNetworkDetails.OrgId) == true
+                    ||
+                    user.Roles?.Contains(UserRole.ResponsibleParty) == true;
+
+                ContributorRole role = isResponsibleParty
+                    ? ContributorRole.ResponsibleParty
+                    : ContributorRole.NetworkManager;
+
+                // 1. Update creator only if using legacy HnRoleMappings
+                if (user.RoleMappings?.Any() != true)
                 {
-                    role = ContributorRole.ResponsibleParty;
+                    var creator = await _userService
+                        .GetByIdAsync(heatNetworkDetails.CreatedBy);
+
+                    creator.HnRoleMappings ??= new List<HnRoleMapping>();
+
+                    if (!creator.HnRoleMappings.Any(x =>
+                        x.HnId == heatNetworkDetails.HnId &&
+                        x.Role == role))
+                    {
+                        creator.HnRoleMappings.Add(new HnRoleMapping
+                        {
+                            HnId = heatNetworkDetails.HnId,
+                            Role = role
+                        });
+
+                        await _userService.UpdateAsync(creator.Id, creator);
+                    }
                 }
 
-                // Add Hn Mapping to the user
-                User userWithUpdatedHnRoleMapping = await _userService.GetByIdAsync(heatNetworkDetails.CreatedBy);
-                userWithUpdatedHnRoleMapping.HnRoleMappings.Add(new HnRoleMapping { HnId = heatNetworkDetails.HnId, Role = role });
-                await _userService.UpdateAsync(heatNetworkDetails.CreatedBy, userWithUpdatedHnRoleMapping);
-                string oranisationName = string.Empty;
-
-                if (role == ContributorRole.ResponsibleParty)
+                // 2. RP creates a heat network
+                if (isResponsibleParty)
                 {
-                    //find the network managers
-                    var allNetworkManagers = await _invitationService.GetNetworkManagersByInviterUserId(heatNetworkDetails.CreatedBy);
-                    var acceptedNetworkManagers = allNetworkManagers.Where(nm => nm.Status == InvitationStatus.Accepted).ToList();
-                    oranisationName = user.Organisation?.Name ?? string.Empty;
-                    // All networks managers reporting to the rp can access all heat networks the rp adds
+                    // Find all accepted Network Manager invitations
+                    var allNetworkManagers = await _invitationService
+                        .GetNetworkManagersByInviterUserId(heatNetworkDetails.CreatedBy);
+
+                    var acceptedNetworkManagers = allNetworkManagers
+                        .Where(nm => nm.Status == InvitationStatus.Accepted)
+                        .ToList();
+
                     foreach (var nm in acceptedNetworkManagers)
                     {
-                        if (nm.Status == InvitationStatus.Accepted)
+                        var networkManager = await _userService
+                            .GetByEmailAsync(nm.InvitedEmail);
+
+                        if (networkManager == null)
+                            continue;
+
+                        // New RoleMappings users automatically have organisation-level access
+                        if (networkManager.RoleMappings?.Any() == true)
+                            continue;
+
+                        // Legacy Network Manager
+                        networkManager.HnRoleMappings ??= new List<HnRoleMapping>();
+
+                        if (!networkManager.HnRoleMappings.Any(x =>
+                            x.HnId == heatNetworkDetails.HnId &&
+                            x.Role == ContributorRole.NetworkManager))
                         {
-                            User nmWithUpdatedHnRoleMapping = await _userService.GetByEmailAsync(nm.InvitedEmail);
-                            nmWithUpdatedHnRoleMapping.HnRoleMappings.Add(new HnRoleMapping { HnId = heatNetworkDetails.HnId, Role = ContributorRole.NetworkManager });
-                            await _userService.UpdateAsync(nmWithUpdatedHnRoleMapping.Id, nmWithUpdatedHnRoleMapping);
+                            networkManager.HnRoleMappings.Add(new HnRoleMapping
+                            {
+                                HnId = heatNetworkDetails.HnId,
+                                Role = ContributorRole.NetworkManager
+                            });
+
+                            await _userService.UpdateAsync(
+                                networkManager.Id,
+                                networkManager);
                         }
                     }
                 }
-                if (role == ContributorRole.NetworkManager)
+
+                // 3. NM creates a heat network
+                else
                 {
-                    // The Rp of the organisation that the networks are added to should be able to view them too, irrespective of who added them
-                    var orgDetails = await _organisationService.GetByOrgIdAsync(heatNetworkDetails.OrgId);
-                    var rpUserId = orgDetails.RpUserId;
-                    var rpUser = await _userService.GetByIdAsync(rpUserId);
-                    oranisationName = orgDetails.Name;
-                    rpUser.HnRoleMappings.Add(new HnRoleMapping { HnId = heatNetworkDetails.HnId, Role = ContributorRole.ResponsibleParty });
-                    await _userService.UpdateAsync(rpUser.Id, rpUser);
+                    // RP should have access to all networks in their organisation
+                    if (orgDetails != null &&
+                        !string.IsNullOrEmpty(orgDetails.RpUserId))
+                    {
+                        var rpUser = await _userService
+                            .GetByIdAsync(orgDetails.RpUserId);
+
+                        if (rpUser != null)
+                        {
+                            // Only update legacy RP
+                            if (rpUser.RoleMappings?.Any() != true)
+                            {
+                                rpUser.HnRoleMappings ??= new List<HnRoleMapping>();
+
+                                if (!rpUser.HnRoleMappings.Any(x =>
+                                    x.HnId == heatNetworkDetails.HnId &&
+                                    x.Role == ContributorRole.ResponsibleParty))
+                                {
+                                    rpUser.HnRoleMappings.Add(new HnRoleMapping
+                                    {
+                                        HnId = heatNetworkDetails.HnId,
+                                        Role = ContributorRole.ResponsibleParty
+                                    });
+
+                                    await _userService.UpdateAsync(
+                                        rpUser.Id,
+                                        rpUser);
+                                }
+                            }
+                        }
+                    }
                 }
-                _logger.LogInformation("New heat network role mapping updated");
+
+                _logger.LogInformation(
+                    "Heat network role mappings processed for HnId={HnId}",
+                    heatNetworkDetails.HnId.ToSafeLog());
 
                 string userEmail = user.EmailId;
                 string fullName = user.FullName;

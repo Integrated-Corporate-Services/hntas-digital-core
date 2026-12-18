@@ -8,6 +8,7 @@ using HNTAS.Core.Api.Models.Users;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using Moq;
@@ -27,6 +28,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         private readonly Mock<IHeatNetworkService> _mockHeatNetworkService;
         private readonly Mock<IAuditService> _mockAuditService;
         private readonly Mock<INotificationHistoryService> _mockNotificationHistoryService;
+        private readonly Mock<IConfiguration> _mockConfiguration;    
 
         public UsersControllerTests()
         {
@@ -40,6 +42,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockHeatNetworkService = new Mock<IHeatNetworkService>();
             _mockAuditService = new Mock<IAuditService>();
             _mockNotificationHistoryService = new Mock<INotificationHistoryService>();
+            _mockConfiguration = new Mock<IConfiguration>();
 
             _controller = new UsersController(
                 _mockUserService.Object,
@@ -51,8 +54,13 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 _mockEmailService.Object,
                 _mockHeatNetworkService.Object,
                 _mockAuditService.Object,
-                _mockNotificationHistoryService.Object
+                _mockNotificationHistoryService.Object,
+                _mockConfiguration.Object
             );
+
+            _mockConfiguration
+                .Setup(c => c.GetSection("FeatureFlags:UseRoleMappings").Value)
+                .Returns("false");
         }
 
         #region GetUsersDetails Tests

@@ -44,6 +44,9 @@ namespace HNTAS.Core.Api.Data.Models
         [BsonElement("contactNumberExtension")]
         public string? ContactNumberExtension { get; set; }
 
+        [BsonElement("roleMappings")]
+        public List<RoleMapping>? RoleMappings { get; set; }
+
         [BsonElement("roles")]
         [BsonRepresentation(BsonType.String)]
         public List<UserRole> Roles { get; set; } = new List<UserRole>();

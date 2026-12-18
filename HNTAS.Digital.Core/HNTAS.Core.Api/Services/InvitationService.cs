@@ -21,6 +21,9 @@ namespace HNTAS.Core.Api.Services
         private readonly IHeatNetworkService _heatNetworkService;
         private readonly IAuditService _auditService;
         private readonly INotificationHistoryService _notificationHistoryService;
+        private readonly IConfiguration _configuration;
+
+        private readonly IOrganisationService _organisationService;
 
         public InvitationService(
         IMongoDatabase mongoDatabase,
@@ -29,7 +32,9 @@ namespace HNTAS.Core.Api.Services
         IUserService userService,
         IHeatNetworkService heatNetworkService,
         IAuditService auditService,
-        INotificationHistoryService notificationHistoryService)
+        INotificationHistoryService notificationHistoryService,
+        IConfiguration configuration,
+        IOrganisationService organisationService)
         {
             _logger = logger;
             _invitationsCollection = mongoDatabase.GetCollection<Invitation>(dbSettings.Value.InvitationsCollectionName);
@@ -38,6 +43,8 @@ namespace HNTAS.Core.Api.Services
             _heatNetworkService = heatNetworkService;
             _auditService = auditService;
             _notificationHistoryService = notificationHistoryService;
+            _configuration = configuration;
+            _organisationService = organisationService;
         }
 
         // Get all invitations
@@ -359,12 +366,25 @@ namespace HNTAS.Core.Api.Services
         }
 
         public async Task UpdateExistingUser(
-        User user,
-        Invitation invitation,
-        HeatNetwork heatNetwork)
+            User user,
+            Invitation invitation,
+            HeatNetwork heatNetwork)
         {
-            AddRoles(user, invitation);
-            await AddHnMapping(user, invitation);
+
+            bool useRoleMappings = _configuration.GetValue<bool>(
+                "FeatureFlags:UseRoleMappings");
+
+            if (useRoleMappings && user.RoleMappings?.Any() == true)
+            {
+                // New RoleMappings model
+                AddRoleMappings(user, invitation);
+            }
+            else
+            {
+                AddRoles(user, invitation);
+                await AddHnMapping(user, invitation);
+            }
+
             AddOrganisation(user, invitation);
 
             await _userService.UpdateAsync(user.Id!, user);
@@ -372,39 +392,117 @@ namespace HNTAS.Core.Api.Services
             await PostActions(invitation, user, heatNetwork);
         }
 
+        private void AddRoleMappings(User user, Invitation invitation)
+        {
+            user.RoleMappings ??= new List<RoleMapping>();
+
+            foreach (var invitedRole in invitation.InvitedRoles)
+            {
+                var role = Enum.Parse<UserRole>(invitedRole.ToString());
+
+                bool isOrganisationLevelRole = role is
+                    UserRole.ResponsibleParty or
+                    UserRole.NetworkManager;
+
+                string? hnId = isOrganisationLevelRole
+                    ? null
+                    : invitation.InvitedHnId;
+
+                if (!isOrganisationLevelRole && string.IsNullOrWhiteSpace(hnId))
+                {
+                    throw new InvalidOperationException(
+                        $"Heat network ID is required for role {role}.");
+                }
+
+                bool mappingExists = user.RoleMappings.Any(r =>
+                    r.OrgId == invitation.InvitedOrgId &&
+                    r.HnId == hnId &&
+                    r.Role == role);
+
+                if (!mappingExists)
+                {
+                    user.RoleMappings.Add(new RoleMapping
+                    {
+                        OrgId = invitation.InvitedOrgId,
+                        HnId = hnId,
+                        Role = role
+                    });
+                }
+            }
+        }
+
+
         public async Task AddHnMapping(User user, Invitation invitation)
         {
-            // Two cases to handle
-            // If accepted as an NM - then all the hns that the inviter (RP - only possible option) owns will be mapped
+            user.HnRoleMappings ??= new List<HnRoleMapping>();
+
             if (invitation.InvitedRoles.Contains(ContributorRole.NetworkManager))
             {
-                var inviterRpDetails = await _userService.GetByIdAsync(invitation.InviterUserId);
-                foreach (var hnRoleMapping in inviterRpDetails.HnRoleMappings)
+                var inviterRpDetails = await _userService.GetByIdAsync(
+                    invitation.InviterUserId);
+
+                if (inviterRpDetails == null)
+                    return;
+
+                var hnIds = new HashSet<string>();
+
+                // Case 1: Legacy RP using HnRoleMappings
+                if (inviterRpDetails.HnRoleMappings?.Any() == true)
                 {
-                    var existing = user.HnRoleMappings.FirstOrDefault(x => x.HnId == hnRoleMapping.HnId && x.Role == ContributorRole.NetworkManager);
-                    if (existing == null)
+                    foreach (var mapping in inviterRpDetails.HnRoleMappings)
+                    {
+                        hnIds.Add(mapping.HnId);
+                    }
+                }
+                // Case 2: New RP using RoleMappings
+                else if (inviterRpDetails.RoleMappings?.Any() == true)
+                {
+                    var rpOrgId = inviterRpDetails.RoleMappings.FirstOrDefault(x => x.Role == UserRole.ResponsibleParty)?.OrgId;
+
+                    if (!string.IsNullOrEmpty(rpOrgId))
+                    {
+                        var organisation = await _organisationService
+                            .GetByOrgIdAsync(rpOrgId);
+
+                        if (organisation?.HnIds != null)
+                        {
+                            foreach (var hnId in organisation.HnIds)
+                            {
+                                hnIds.Add(hnId);
+                            }
+                        }
+                    }
+                }
+
+                // Add legacy HnRoleMappings for invited NM
+                foreach (var hnId in hnIds)
+                {
+                    bool exists = user.HnRoleMappings.Any(x =>
+                        x.HnId == hnId &&
+                        x.Role == ContributorRole.NetworkManager);
+
+                    if (!exists)
                     {
                         user.HnRoleMappings.Add(new HnRoleMapping
                         {
-                            HnId = hnRoleMapping.HnId,
+                            HnId = hnId,
                             Role = ContributorRole.NetworkManager
                         });
                     }
                 }
-            }// If accepted as anything else - then only add that one hn to that one role, if it doesn't already exist
+            }
             else
             {
-                if (invitation.InvitedHnId == null)
+                if (string.IsNullOrEmpty(invitation.InvitedHnId))
                     return;
-
-                user.HnRoleMappings ??= new List<HnRoleMapping>();
 
                 foreach (var role in invitation.InvitedRoles)
                 {
-                    // Does mapping with same hnId and role already exist?
-                    var existing = user.HnRoleMappings.FirstOrDefault(x => x.HnId == invitation.InvitedHnId && x.Role == role);
-                    // If not
-                    if (existing == null)
+                    bool exists = user.HnRoleMappings.Any(x =>
+                        x.HnId == invitation.InvitedHnId &&
+                        x.Role == role);
+
+                    if (!exists)
                     {
                         user.HnRoleMappings.Add(new HnRoleMapping
                         {
@@ -469,24 +567,36 @@ namespace HNTAS.Core.Api.Services
                 CreatedAt = DateTime.UtcNow
             };
 
-            // In case of all roles except Network Manager
-            if (invitation.InvitedHnId != null)
+            bool useRoleMappings = _configuration.GetValue<bool>(
+                "FeatureFlags:UseRoleMappings");
+
+            if (useRoleMappings)
             {
-                user.HnRoleMappings = new List<HnRoleMapping>
-                {
-                    new HnRoleMapping
-                    {
-                        HnId = invitation.InvitedHnId,
-                        Role = invitation.InvitedRoles.FirstOrDefault()
-                    }
-                };
+                // New RoleMappings model
+                AddRoleMappings(user, invitation);
             }
             else
             {
-                await AddHnMapping(user, invitation);
-            }
+                // Legacy Roles and HnRoleMappings model
+                // In case of all roles except Network Manager
+                if (invitation.InvitedHnId != null)
+                {
+                    user.HnRoleMappings = new List<HnRoleMapping>
+                    {
+                        new HnRoleMapping
+                        {
+                            HnId = invitation.InvitedHnId,
+                            Role = invitation.InvitedRoles.FirstOrDefault()
+                        }
+                    };
+                }
+                else
+                {
+                    await AddHnMapping(user, invitation);
+                }
 
-            user.Roles = MapAndFilterRoles(invitation.InvitedRoles);
+                user.Roles = MapAndFilterRoles(invitation.InvitedRoles);
+            }
 
             return user;
         }

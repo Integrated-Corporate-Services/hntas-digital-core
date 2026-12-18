@@ -26,6 +26,7 @@ public class UsersController : ControllerBase
     private readonly IMapper _mapper;
     private readonly IEmailService _emailService;
     private readonly IHeatNetworkService _heatNetworkService;
+    private readonly IConfiguration _configuration;
 
 
     public UsersController(IUserService userService,
@@ -37,7 +38,8 @@ public class UsersController : ControllerBase
                            IEmailService emailService,
                            IHeatNetworkService heatNetworkService,
                            IAuditService auditService,
-                           INotificationHistoryService notificationHistoryService)
+                           INotificationHistoryService notificationHistoryService,
+                           IConfiguration configuration)
     {
         _userService = userService;
         _organisationService = organizationService;
@@ -47,6 +49,7 @@ public class UsersController : ControllerBase
         _orgCounterService = orgCounterService;
         _heatNetworkService = heatNetworkService;
         _mapper = mapper;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -416,13 +419,36 @@ public class UsersController : ControllerBase
             existingUser.ContactNumberExtension = request.ContactNumberExtension;
             existingUser.Status = UserStatus.Active; // Set status as active here
 
-            if (existingUser.Roles == null)
+            var useRoleMappings = _configuration.GetValue<bool>("FeatureFlags:UseRoleMappings");
+
+            //this is first time user is created and org is linked, so we need to add the role mapping for the user
+            if (useRoleMappings)
             {
-                existingUser.Roles = new List<UserRole>() { request.Role };
+                existingUser.RoleMappings ??= new List<RoleMapping>();
+
+                if (!existingUser.RoleMappings.Any(r =>
+                    r.OrgId == newOrg.OrgId &&
+                    r.HnId == null &&
+                    r.Role == request.Role))
+                {
+                    existingUser.RoleMappings.Add(new RoleMapping
+                    {
+                        OrgId = newOrg.OrgId,
+                        HnId = null,
+                        Role = request.Role
+                    });
+                }
             }
-            else if (!existingUser.Roles.Contains(request.Role))
+            else
             {
-                existingUser.Roles.Add(request.Role);
+                if (existingUser.Roles == null)
+                {
+                    existingUser.Roles = new List<UserRole>() { request.Role };
+                }
+                else if (!existingUser.Roles.Contains(request.Role))
+                {
+                    existingUser.Roles.Add(request.Role);
+                }
             }
 
             await _userService.UpdateAsync(id, existingUser);

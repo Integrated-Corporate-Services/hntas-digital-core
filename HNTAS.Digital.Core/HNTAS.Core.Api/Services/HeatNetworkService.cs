@@ -4,6 +4,7 @@ using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Data.Models.Arms.Submission;
 using HNTAS.Core.Api.Data.Models.External;
 using HNTAS.Core.Api.Enums;
+using HNTAS.Core.Api.Extensions;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models.AssignedAssessor;
@@ -23,17 +24,20 @@ namespace HNTAS.Core.Api.Services
         private readonly ILogger<HeatNetworkService> _logger;
         private readonly IAuditService _auditService;
         private readonly IUserService _userService;
+        private readonly IOrganisationService _organisationService;
 
         public HeatNetworkService(IOptions<AWSDocDbSettings> dbSettings,
             IMongoDatabase mongoDatabase,
             ILogger<HeatNetworkService> logger,
             IAuditService auditService,
-            IUserService userService)
+            IUserService userService,
+            IOrganisationService organisationService)
         {
             _hnCollection = mongoDatabase.GetCollection<HeatNetwork>(dbSettings.Value.HeatNetworksCollectionName);
             _logger = logger;
             _auditService = auditService;
             _userService = userService;
+            _organisationService = organisationService;
             _logger.LogInformation("HeatNetworkService initialized via Dependency Injection.");
         }
 
@@ -341,61 +345,107 @@ namespace HNTAS.Core.Api.Services
             return heatNetworks;
         }
 
-        public async Task<ExistingNetworkResponse> GetExistingNetworks(ExistingNetworkRequest existingNetworkRequest)
+        public async Task<ExistingNetworkResponse> GetExistingNetworks(
+            ExistingNetworkRequest existingNetworkRequest)
         {
             try
             {
-                // Load user and their hn role mappings
                 var user = await _userService.GetByIdAsync(existingNetworkRequest.UserId);
+
+                var response = new ExistingNetworkResponse
+                {
+                    Items = new List<HeatNetworkResponse>(),
+                    PageNumber = existingNetworkRequest.Page,
+                    PageSize = existingNetworkRequest.PageSize,
+                    TotalCount = 0,
+                    TotalPages = 0,
+                    UserId = existingNetworkRequest.UserId
+                };
+
                 if (user == null)
                 {
-                    _logger.LogWarning("User not found for id {UserId}", existingNetworkRequest.UserId);
-                    return new ExistingNetworkResponse
-                    {
-                        Items = new List<HeatNetworkResponse>(),
-                        PageNumber = existingNetworkRequest.Page,
-                        PageSize = existingNetworkRequest.PageSize,
-                        TotalCount = 0,
-                        TotalPages = 0,
-                        UserId = existingNetworkRequest.UserId
-                    };
+                    _logger.LogWarning(
+                        "User not found for id {UserId}",
+                        existingNetworkRequest.UserId.ToSafeLog());
+
+                    return response;
                 }
 
-                // Defensive: extract HnIds from user's role mappings (adjust property names if different)
-                var hnIds = (user.HnRoleMappings ?? Enumerable.Empty<object>())
-                    .Select(m =>
+                var hnIds = new List<string>();
+
+                // New RoleMappings model
+                if (user.RoleMappings?.Any() == true)
+                {
+                    var roleMappings = user.RoleMappings;
+
+                    // RP has one organisation.
+                    // Other roles use the active contributing organisation.
+                    var rpMapping = roleMappings.FirstOrDefault(r =>
+                        r.Role == UserRole.ResponsibleParty);
+
+                    var orgId = rpMapping?.OrgId ?? user.ActiveContributingOrgId;
+
+                    if (!string.IsNullOrWhiteSpace(orgId))
                     {
-                        // handle different possible shapes - try common property names
-                        var prop = m.GetType().GetProperty("HnId") ?? m.GetType().GetProperty("hnId");
-                        return prop?.GetValue(m)?.ToString();
-                    })
-                    .Where(id => !string.IsNullOrEmpty(id))
-                    .Distinct()
-                    .ToList();
+                        var mappings = roleMappings
+                            .Where(r => r.OrgId == orgId)
+                            .ToList();
+
+                        // Organisation-level roles: RP and NM
+                        if (mappings.Any(r =>
+                            r.HnId == null &&
+                            (r.Role == UserRole.ResponsibleParty ||
+                             r.Role == UserRole.NetworkManager)))
+                        {
+                            var organisation = await _organisationService
+                                .GetByOrgIdAsync(orgId);
+
+                            hnIds = organisation?.HnIds?.ToList()
+                                ?? new List<string>();
+                        }
+                        else
+                        {
+                            // DDH and Contributor: specific heat networks
+                            hnIds = mappings
+                                .Where(r => !string.IsNullOrWhiteSpace(r.HnId))
+                                .Select(r => r.HnId!)
+                                .Distinct()
+                                .ToList();
+                        }
+                    }
+                }
+                else
+                {
+                    // Legacy HnRoleMappings model
+                    hnIds = user.HnRoleMappings?
+                        .Where(r => !string.IsNullOrWhiteSpace(r.HnId))
+                        .Select(r => r.HnId)
+                        .Distinct()
+                        .ToList()
+                        ?? new List<string>();
+                }
 
                 if (!hnIds.Any())
                 {
-                    return new ExistingNetworkResponse
-                    {
-                        Items = new List<HeatNetworkResponse>(),
-                        PageNumber = existingNetworkRequest.Page,
-                        PageSize = existingNetworkRequest.PageSize,
-                        TotalCount = 0,
-                        TotalPages = 0,
-                        UserId = existingNetworkRequest.UserId
-                    };
+                    return response;
                 }
 
-                // Filter by the HnIds from the user's mappings and OFGEM registration source
+                // Only retrieve OFGEM heat networks assigned to the user
                 var filter = Builders<HeatNetwork>.Filter.And(
                     Builders<HeatNetwork>.Filter.In(nh => nh.HnId, hnIds),
-                    Builders<HeatNetwork>.Filter.Eq(nh => nh.RegistrationSource, RegistrationSource.OFGEM)
+                    Builders<HeatNetwork>.Filter.Eq(
+                        nh => nh.RegistrationSource,
+                        RegistrationSource.OFGEM)
                 );
 
                 var totalCount = await _hnCollection.CountDocumentsAsync(filter);
 
-                var sortDirection = existingNetworkRequest.SortDirection?.ToLowerInvariant() ?? "desc";
-                var sortField = existingNetworkRequest.SortBy ?? "ofgemImportedDate";
+                var sortDirection =
+                    existingNetworkRequest.SortDirection?.ToLowerInvariant() ?? "desc";
+
+                var sortField =
+                    existingNetworkRequest.SortBy ?? "ofgemImportedDate";
+
                 var sort = sortDirection == "desc"
                     ? Builders<HeatNetwork>.Sort.Descending(sortField)
                     : Builders<HeatNetwork>.Sort.Ascending(sortField);
@@ -403,11 +453,12 @@ namespace HNTAS.Core.Api.Services
                 var existingNetworks = await _hnCollection
                     .Find(filter)
                     .Sort(sort)
-                    .Skip((existingNetworkRequest.Page - 1) * existingNetworkRequest.PageSize)
+                    .Skip((existingNetworkRequest.Page - 1) *
+                          existingNetworkRequest.PageSize)
                     .Limit(existingNetworkRequest.PageSize)
                     .ToListAsync();
 
-                var existingNetworkData = existingNetworks.Select(nh => new HeatNetworkResponse
+                response.Items = existingNetworks.Select(nh => new HeatNetworkResponse
                 {
                     Id = nh.Id,
                     UHnId = nh.UHnId,
@@ -421,29 +472,25 @@ namespace HNTAS.Core.Api.Services
                     CreatedBy = nh.CreatedBy,
                     CreatedAt = nh.CreatedAt,
                     Phase = nh.Phase,
-                    HeatNetworkType = nh.HeatNetworkType,
+                    HeatNetworkType = nh.HeatNetworkType
                 }).ToList();
 
-                var existingNetworkResponses = new ExistingNetworkResponse
-                {
-                    Items = existingNetworkData,
-                    PageNumber = existingNetworkRequest.Page,
-                    PageSize = existingNetworkRequest.PageSize,
-                    TotalCount = (int)totalCount,
-                    TotalPages = (int)Math.Ceiling(totalCount / (double)existingNetworkRequest.PageSize),
-                    UserId = existingNetworkRequest.UserId
-                };
+                response.TotalCount = (int)totalCount;
 
-                _logger.LogInformation("Retrieved existing network records");
+                response.TotalPages = (int)Math.Ceiling(
+                    totalCount / (double)existingNetworkRequest.PageSize);
 
-                return existingNetworkResponses;
+                _logger.LogInformation(
+                    "Retrieved existing network records for UserId={UserId}",
+                    existingNetworkRequest.UserId.ToSafeLog());
+
+                return response;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error retrieving existing networks");
                 throw;
             }
-
         }
 
         private static IQueryable<AssignedAssessor> ApplySorting(

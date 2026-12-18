@@ -5,6 +5,7 @@ using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
 using HNTAS.Core.Api.Models.Users;
 using HNTAS.Core.Api.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
@@ -24,6 +25,9 @@ namespace HNTAS.Digital.Core.Tests.Services
         private readonly Mock<IOptions<AWSDocDbSettings>> _mockSettings;
         private readonly InvitationService _sut;
 
+        private readonly Mock<IOrganisationService> _mockOrganisationService;
+        private readonly Mock<IConfiguration> _mockConfiguration;
+
         public InvitationServiceTests()
         {
             _mockUserService = new Mock<IUserService>();
@@ -34,6 +38,9 @@ namespace HNTAS.Digital.Core.Tests.Services
             _mockCollection = new Mock<IMongoCollection<Invitation>>();
             _mockDatabase = new Mock<IMongoDatabase>();
             _mockSettings = new Mock<IOptions<AWSDocDbSettings>>();
+            _mockOrganisationService = new Mock<IOrganisationService>();
+            _mockConfiguration = new Mock<IConfiguration>();
+
             var settings = new AWSDocDbSettings
             {
                 HeatNetworksCollectionName = "invitations"
@@ -51,7 +58,9 @@ namespace HNTAS.Digital.Core.Tests.Services
                 _mockUserService.Object,
                 _mockHeatNetworkService.Object,
                 _mockAuditService.Object,
-                _mockNotificationHistoryService.Object
+                _mockNotificationHistoryService.Object,
+                _mockConfiguration.Object,
+                _mockOrganisationService.Object
             );
             // Setup the mock collection to return a mock cursor
             //var mockCursor = new Mock<IAsyncCursor<Invitation>>();
@@ -191,14 +200,14 @@ namespace HNTAS.Digital.Core.Tests.Services
             // Arrange
             var hnId = "6a3aa661be3d3d47c69044d6";
 
-            var expectedManagedUserResponse = new ManagedUserResponse
+            var expectedManagedUserResponse = new InvitedUserDetailsResponse
             {
                 Id = "1",
 
             };
 
-            var mockCursor = new Mock<IAsyncCursor<ManagedUserResponse>>();
-            mockCursor.Setup(c => c.Current).Returns(new List<ManagedUserResponse> { expectedManagedUserResponse });
+            var mockCursor = new Mock<IAsyncCursor<InvitedUserDetailsResponse>>();
+            mockCursor.Setup(c => c.Current).Returns(new List<InvitedUserDetailsResponse> { expectedManagedUserResponse });
             mockCursor.SetupSequence(c => c.MoveNext(It.IsAny<CancellationToken>()))
                 .Returns(true)
                 .Returns(false);
@@ -207,7 +216,7 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .ReturnsAsync(false);
 
             _mockCollection.Setup(c => c.Aggregate(
-                It.IsAny<PipelineDefinition<Invitation, ManagedUserResponse>>(),
+                It.IsAny<PipelineDefinition<Invitation, InvitedUserDetailsResponse>>(),
                 It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()))
                 .Returns(mockCursor.Object);
 
@@ -216,7 +225,7 @@ namespace HNTAS.Digital.Core.Tests.Services
             var result = await _sut.GetInvitedUsersAsRegisteredAsync(hnId);
             // Assert
             _mockCollection.Verify(c => c.Aggregate(
-                It.IsAny<PipelineDefinition<Invitation, ManagedUserResponse>>(),
+                It.IsAny<PipelineDefinition<Invitation, InvitedUserDetailsResponse>>(),
                 It.IsAny<AggregateOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 

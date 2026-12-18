@@ -4,7 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 namespace HNTAS.Core.Api.Models
 {
     [ExcludeFromCodeCoverage]
-    public class ManagedUserResponse
+    public class InvitedUserDetailsResponse
     {
         [BsonElement("_id")]
         public string Id { get; set; }

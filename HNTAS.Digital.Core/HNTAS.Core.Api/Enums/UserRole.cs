@@ -15,7 +15,7 @@ namespace HNTAS.Core.Api.Enums
         /// <summary>
         /// Represents a Network Manager role.
         /// </summary>
-        [Description("Network Manager")]
+        [Description("Heat Network Manager")]
         NetworkManager = 2,
 
         /// <summary>

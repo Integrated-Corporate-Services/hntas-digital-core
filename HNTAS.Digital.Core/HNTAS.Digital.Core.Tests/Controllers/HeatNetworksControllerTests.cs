@@ -11,6 +11,7 @@ using HNTAS.Core.Api.Models.Soa;
 using HNTAS.Core.Api.Models.Users;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -30,6 +31,8 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         private readonly Mock<IOrganisationService> _mockOrganisationService;
         private readonly HeatNetworksController _controller;
 
+        private readonly Mock<IConfiguration> _mockConfiguration;
+
         public HeatNetworksControllerTests()
         {
             _mockHnService = new Mock<IHeatNetworkService>();
@@ -42,9 +45,16 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockInvitationService = new Mock<IInvitationService>();
             _mockOrganisationService = new Mock<IOrganisationService>();
             _mockNotificationHistoryService = new Mock<INotificationHistoryService>();
+            _mockConfiguration = new Mock<IConfiguration>();
 
             // Assuming these dependencies are injected via the constructor in your partial class
-            _controller = new HeatNetworksController(_mockHnService.Object, _mockLogger.Object, _mockCounterService.Object, _mockMapper.Object, _mockUserService.Object, _mockEmailService.Object, _mockInvitationService.Object, _mockAuditService.Object, _mockOrganisationService.Object, _mockNotificationHistoryService.Object);
+            _controller = new HeatNetworksController(_mockHnService.Object, 
+                _mockLogger.Object, _mockCounterService.Object, _mockMapper.Object, _mockUserService.Object, _mockEmailService.Object, 
+                _mockInvitationService.Object, _mockAuditService.Object, _mockOrganisationService.Object, _mockNotificationHistoryService.Object, _mockConfiguration.Object);
+
+            _mockConfiguration
+                .Setup(c => c.GetSection("FeatureFlags:UseRoleMappings").Value)
+                .Returns("false");
         }
 
         private HeatNetwork SampleHeatNetwork(string id = "1", string? hnId = null)
@@ -53,10 +63,8 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             {
                 Id = id,
                 HnId = hnId,
-                //Location = "LocationA",
                 Name = "Network A",
                 Pathway = "Pathway X",
-                CreatedBy = "tester",
                 CreatedAt = DateTime.UtcNow
             };
         }
@@ -309,41 +317,124 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         public async Task AddHeatNetwork_WithoutHnId_NetworkManager_GeneratesHnIdAndReturnsCreated()
         {
             // Arrange
-            var input = SampleHeatNetwork("1", hnId: null); // no HnId set
-            _mockCounterService.Setup(c => c.GetNextSequenceValue(It.IsAny<string>())).ReturnsAsync(20);
-            _mockHnService.Setup(s => s.CreateAsync(It.IsAny<HeatNetwork>(), It.IsAny<bool>())).Returns(Task.CompletedTask);
-            _mockUserService.Setup(s => s.GetUserWithDetailsAsync(It.IsAny<string>())).ReturnsAsync(new UserDetailsResult
+            var input = SampleHeatNetwork("1", hnId: null);
+
+            input.OrgId = "ORG0000001";
+            input.CreatedBy = "tester";
+
+            _mockCounterService
+                .Setup(c => c.GetNextSequenceValue("heatNetworkId_sequence"))
+                .ReturnsAsync(20);
+
+            _mockHnService
+                .Setup(s => s.CreateAsync(
+                    It.IsAny<HeatNetwork>(),
+                    true))
+                .Returns(Task.CompletedTask);
+
+            _mockUserService
+                .Setup(s => s.GetUserWithDetailsAsync("tester"))
+                .ReturnsAsync(new UserDetailsResult
+                {
+                    Id = "tester",
+                    EmailId = "user@example.com",
+                    FirstName = "Test",
+                    LastName = "User",
+                    Roles = new List<UserRole>
+                    {
+                UserRole.NetworkManager
+                    }
+                });
+
+            var networkManager = new User
             {
                 Id = "tester",
                 EmailId = "user@example.com",
-                FirstName = "Test",
-                LastName = "User",
-                Roles = new List<UserRole> { UserRole.NetworkManager },
-            });
-
-            _mockUserService.Setup(s => s.GetByIdAsync(It.IsAny<string>())).ReturnsAsync(new User
-            {
-                Id = "tester",
-                EmailId = "test",
-                HnRoleMappings = new List<HnRoleMapping>
+                ActiveContributingOrgId = "ORG0000001",
+                Roles = new List<UserRole>
                 {
-                    new HnRoleMapping { HnId = "HN0000001", Role = ContributorRole.NetworkManager }
-                }
-            });
+                    UserRole.NetworkManager
+                },
+                HnRoleMappings = new List<HnRoleMapping>()
+            };
 
-            _mockInvitationService.Setup(i => i.GetByInvitedEmailAsync(It.IsAny<string>())).ReturnsAsync(new Invitation { Status = InvitationStatus.Accepted, InvitedEmail = "test", InviterUserId = "test" });
-            _mockUserService.Setup(s => s.UpdateAsync(It.IsAny<string>(), It.IsAny<User>())).Returns(Task.CompletedTask);
-            _mockInvitationService.Setup(i => i.GetNetworkManagersByInviterUserId(It.IsAny<string>())).ReturnsAsync(new List<Invitation>() { new Invitation { Status = InvitationStatus.Accepted, InvitedEmail = "test" } });
-            _mockOrganisationService.Setup(o => o.GetByOrgIdAsync(It.IsAny<string>())).ReturnsAsync(new Organisation { Id = "org1", Name = "Org 1", RpUserId = "rpid" });
-            _mockEmailService.Setup(e => e.TrySendHeatNetworkRegistrationEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
+            var responsibleParty = new User
+            {
+                Id = "rpid",
+                EmailId = "rp@example.com",
+                OrgId = "ORG0000001",
+                Roles = new List<UserRole>
+                {
+                    UserRole.ResponsibleParty
+                },
+                HnRoleMappings = new List<HnRoleMapping>()
+            };
+
+            _mockUserService
+                .Setup(s => s.GetByIdAsync(It.IsAny<string>()))
+                .ReturnsAsync((string userId) =>
+                    userId == "rpid" ? responsibleParty : networkManager);
+
+            _mockUserService
+                .Setup(s => s.UpdateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<User>()))
+                .Returns(Task.CompletedTask);
+
+            _mockOrganisationService
+                .Setup(o => o.GetByOrgIdAsync("ORG0000001"))
+                .ReturnsAsync(new Organisation
+                {
+                    Id = "org1",
+                    OrgId = "ORG0000001",
+                    Name = "Org 1",
+                    RpUserId = "rpid"
+                });
+
+            _mockEmailService
+                .Setup(e => e.TrySendHeatNetworkRegistrationEmailAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>(),
+                    It.IsAny<string>()))
+                .Returns(Task.CompletedTask);
+
             // Act
             var result = await _controller.AddHeatNetwork(input);
 
             // Assert
             var created = Assert.IsType<CreatedAtActionResult>(result.Result);
             var returned = Assert.IsAssignableFrom<HeatNetwork>(created.Value);
-            Assert.NotNull(returned.HnId);
-            Assert.StartsWith("HN", returned.HnId);
+
+            Assert.Equal("HN0000020", returned.HnId);
+            Assert.Equal("20", returned.UHnId);
+
+            // Verify heat network creation
+            _mockHnService.Verify(s => s.CreateAsync(
+                It.Is<HeatNetwork>(hn =>
+                    hn.HnId == "HN0000020" &&
+                    hn.OrgId == "ORG0000001"),
+                true),
+                Times.Once);
+
+            // Verify legacy Network Manager mapping
+            _mockUserService.Verify(s => s.UpdateAsync(
+                "tester",
+                It.Is<User>(u =>
+                    u.HnRoleMappings.Any(m =>
+                        m.HnId == "HN0000020" &&
+                        m.Role == ContributorRole.NetworkManager))),
+                Times.Once);
+
+            // Verify legacy Responsible Party mapping
+            _mockUserService.Verify(s => s.UpdateAsync(
+                "rpid",
+                It.Is<User>(u =>
+                    u.HnRoleMappings.Any(m =>
+                        m.HnId == "HN0000020" &&
+                        m.Role == ContributorRole.ResponsibleParty))),
+                Times.Once);
         }
 
         // 4) AddHeatNetwork - Negative (service throws -> 500)
@@ -782,6 +873,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         {
             // Arrange
             var userId = "user-123";
+            var orgId = "ORG0000001";
             var registrationSource = RegistrationSource.HNTAS;
             var pageNumber = 1;
             var pageSize = 10;
@@ -791,22 +883,31 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             var userDetails = new User
             {
                 Id = userId,
+                OrgId = orgId,
+                Roles = new List<UserRole>
+        {
+            UserRole.ResponsibleParty
+        },
                 HnRoleMappings = new List<HnRoleMapping>
-                {
-                    new HnRoleMapping { HnId = "HN0000001" }
-                }
+        {
+            new HnRoleMapping
+            {
+                HnId = "HN0000001",
+                Role = ContributorRole.ResponsibleParty
+            }
+        }
             };
 
             var domainList = new List<UserNetworkDetailsResponse>
-            {
-                new UserNetworkDetailsResponse
-                {
-                    HnId = "HN0000001",
-                    Name = "Network A",
-                    OrganisationName = "Organisation A",
-                    OrgId = "ORG0000001"
-                }
-            };
+    {
+        new UserNetworkDetailsResponse
+        {
+            HnId = "HN0000001",
+            Name = "Network A",
+            OrganisationName = "Organisation A",
+            OrgId = orgId
+        }
+    };
 
             long totalCount = 1;
 
@@ -816,8 +917,9 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockHnService
                 .Setup(s => s.GetByHnIdsAndRegistrationSourcePaginatedAsync(
-                    It.Is<List<string>>(ids => ids.Contains("HN0000001")),
-                    It.IsAny<string>(),
+                    It.Is<List<string>>(ids =>
+                        ids.Count == 1 && ids.Contains("HN0000001")),
+                    orgId,
                     registrationSource,
                     pageNumber,
                     pageSize,
@@ -827,11 +929,18 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             // Act
             var actionResult = await _controller.GetHeatNetworksByUserIdPaginated(
-                userId, registrationSource, pageNumber, pageSize, sortBy, sortDirection);
+                userId,
+                registrationSource,
+                pageNumber,
+                pageSize,
+                sortBy,
+                sortDirection);
 
             // Assert
             var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
-            var pagedResult = Assert.IsType<PagedResult<UserNetworkDetailsResponse>>(okResult.Value);
+
+            var pagedResult =
+                Assert.IsType<PagedResult<UserNetworkDetailsResponse>>(okResult.Value);
 
             Assert.Equal(1, pagedResult.TotalCount);
             Assert.Equal(1, pagedResult.TotalPages);
@@ -839,6 +948,113 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             Assert.Equal(pageSize, pagedResult.PageSize);
             Assert.Single(pagedResult.Items);
             Assert.Equal("HN0000001", pagedResult.Items[0].HnId);
+
+            _mockHnService.Verify(s =>
+                s.GetByHnIdsAndRegistrationSourcePaginatedAsync(
+                    It.Is<List<string>>(ids =>
+                        ids.Count == 1 && ids.Contains("HN0000001")),
+                    orgId,
+                    registrationSource,
+                    pageNumber,
+                    pageSize,
+                    sortBy,
+                    sortDirection),
+                Times.Once);
+        }
+
+        [Fact]
+        public async Task GetHeatNetworksByUserIdPaginated_WithRoleMappings_ReturnsOk()
+        {
+            // Arrange
+            var userId = "user-123";
+            var orgId = "ORG0000001";
+            var registrationSource = RegistrationSource.HNTAS;
+            var pageNumber = 1;
+            var pageSize = 10;
+            var sortBy = "Name";
+            var sortDirection = "asc";
+
+            var userDetails = new User
+            {
+                Id = userId,
+                RoleMappings = new List<RoleMapping>
+        {
+            new RoleMapping
+            {
+                OrgId = orgId,
+                HnId = null,
+                Role = UserRole.ResponsibleParty
+            }
+        }
+            };
+
+            var organisation = new Organisation
+            {
+                OrgId = orgId,
+                HnIds = new List<string>
+        {
+            "HN0000001"
+        }
+            };
+
+            var domainList = new List<UserNetworkDetailsResponse>
+    {
+        new UserNetworkDetailsResponse
+        {
+            HnId = "HN0000001",
+            Name = "Network A",
+            OrganisationName = "Organisation A",
+            OrgId = orgId
+        }
+    };
+
+            long totalCount = 1;
+
+            _mockUserService
+                .Setup(s => s.GetByIdAsync(userId))
+                .ReturnsAsync(userDetails);
+
+            _mockOrganisationService
+                .Setup(s => s.GetByOrgIdAsync(orgId))
+                .ReturnsAsync(organisation);
+
+            _mockHnService
+                .Setup(s => s.GetByHnIdsAndRegistrationSourcePaginatedAsync(
+                    It.Is<List<string>>(ids =>
+                        ids.Count == 1 && ids.Contains("HN0000001")),
+                    orgId,
+                    registrationSource,
+                    pageNumber,
+                    pageSize,
+                    sortBy,
+                    sortDirection))
+                .ReturnsAsync((domainList, totalCount));
+
+            // Act
+            var actionResult = await _controller.GetHeatNetworksByUserIdPaginated(
+                userId,
+                registrationSource,
+                pageNumber,
+                pageSize,
+                sortBy,
+                sortDirection);
+
+            // Assert
+            var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
+
+            var pagedResult =
+                Assert.IsType<PagedResult<UserNetworkDetailsResponse>>(okResult.Value);
+
+            Assert.Equal(1, pagedResult.TotalCount);
+            Assert.Equal(1, pagedResult.TotalPages);
+            Assert.Equal(pageNumber, pagedResult.PageNumber);
+            Assert.Equal(pageSize, pagedResult.PageSize);
+            Assert.Single(pagedResult.Items);
+            Assert.Equal("HN0000001", pagedResult.Items[0].HnId);
+
+            _mockOrganisationService.Verify(
+                s => s.GetByOrgIdAsync(orgId),
+                Times.Once);
         }
 
         [Fact]
@@ -866,7 +1082,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             // Assert
             var notFound = Assert.IsType<NotFoundObjectResult>(result.Result);
-            Assert.Equal("User or user role mappings not found.", notFound.Value);
+            Assert.Equal("User not found.", notFound.Value);
         }
 
         [Fact]

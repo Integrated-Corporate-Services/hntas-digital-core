@@ -19,16 +19,19 @@ namespace HNTAS.Core.Api.Services
         private readonly IMongoCollection<User> _usersCollection;
         private readonly IMongoCollection<Organisation> _OrgCollection;
         private readonly IMongoCollection<Invitation> _invitationsCollection;
+        private readonly IConfiguration _configuration;
 
         public UserService(
         IMongoDatabase mongoDatabase,
         IOptions<AWSDocDbSettings> dbSettings,
-        ILogger<UserService> logger)
+        ILogger<UserService> logger,
+        IConfiguration configuration)
         {
             _logger = logger;
             _usersCollection = mongoDatabase.GetCollection<User>(dbSettings.Value.UsersCollectionName);
             _OrgCollection = mongoDatabase.GetCollection<Organisation>(dbSettings.Value.OrganisationsCollectionName);
             _invitationsCollection = mongoDatabase.GetCollection<Invitation>(dbSettings.Value.InvitationsCollectionName);
+            _configuration = configuration;
             _logger.LogInformation("UserService initialized via Dependency Injection.");
         }
 
@@ -255,8 +258,10 @@ namespace HNTAS.Core.Api.Services
                 return;
             }
 
+            var useRoleMappings = _configuration.GetValue<bool>("FeatureFlags:UseRoleMappings");
+
             // New RoleMappings model
-            if (user.RoleMappings?.Any() == true)
+            if (useRoleMappings)
             {
                 // RP and NM have organisation-level access.
                 // No heat-network-specific mapping is required.
@@ -270,8 +275,6 @@ namespace HNTAS.Core.Api.Services
                     return;
                 }
 
-                // DDH and Contributor require HnId-specific mappings.
-                // Their RoleMappings should be updated using OrgId and HnId.
                 return;
             }
 

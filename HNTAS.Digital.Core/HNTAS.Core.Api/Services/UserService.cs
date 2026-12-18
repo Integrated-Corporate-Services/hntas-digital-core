@@ -430,9 +430,57 @@ namespace HNTAS.Core.Api.Services
         /// <summary>
         /// Executes the common MongoDB aggregation pipeline to fetch user details.
         /// </summary>
-        private IAsyncCursor<UserDetailsResult> GetUsersDetailsPipeline(BsonDocument matchStage)
+        private IAsyncCursor<UserDetailsResult> GetUsersDetailsPipeline(
+            BsonDocument matchStage)
         {
-            var pipeline = new List<BsonDocument>
+            // Get HnIds belonging to the organisation associated
+            // with the current RoleMapping.
+            // Always returns an array, even if the organisation is missing.
+            BsonValue getOrganisationHnIds = new BsonDocument("$ifNull", new BsonArray
+            {
+                new BsonDocument("$arrayElemAt", new BsonArray
+                {
+                    new BsonDocument("$map", new BsonDocument
+                    {
+                        {
+                            "input",
+                            new BsonDocument("$filter", new BsonDocument
+                            {
+                                {
+                                    "input",
+                                    new BsonDocument("$ifNull", new BsonArray
+                                    {
+                                        "$roleMappingOrganisations",
+                                        new BsonArray()
+                                    })
+                                },
+                                { "as", "org" },
+                                {
+                                    "cond",
+                                    new BsonDocument("$eq", new BsonArray
+                                    {
+                                        "$$org.orgId",
+                                        "$$mapping.orgId"
+                                    })
+                                }
+                            })
+                        },
+                        { "as", "org" },
+                        {
+                            "in",
+                            new BsonDocument("$ifNull", new BsonArray
+                            {
+                                "$$org.hnIds",
+                                new BsonArray()
+                            })
+                        }
+                    }),
+                    0
+                }),
+                new BsonArray()
+            });
+
+                    var pipeline = new List<BsonDocument>
             {
                 // Dynamic filter stage
                 matchStage,
@@ -444,7 +492,6 @@ namespace HNTAS.Core.Api.Services
                         "organisationLookupId",
                         new BsonDocument("$cond", new BsonDocument
                         {
-                            // Check whether the user has new RoleMappings
                             {
                                 "if",
                                 new BsonDocument("$gt", new BsonArray
@@ -472,14 +519,21 @@ namespace HNTAS.Core.Api.Services
                                                 {
                                                     new BsonDocument("$filter", new BsonDocument
                                                     {
-                                                        { "input", "$roleMappings" },
+                                                        {
+                                                            "input",
+                                                            new BsonDocument("$ifNull", new BsonArray
+                                                            {
+                                                                "$roleMappings",
+                                                                new BsonArray()
+                                                            })
+                                                        },
                                                         { "as", "mapping" },
                                                         {
                                                             "cond",
                                                             new BsonDocument("$eq", new BsonArray
                                                             {
                                                                 "$$mapping.role",
-                                                                ContributorRole.ResponsibleParty.ToString()
+                                                                UserRole.ResponsibleParty.ToString()
                                                             })
                                                         }
                                                     }),
@@ -500,7 +554,6 @@ namespace HNTAS.Core.Api.Services
                             },
                             {
                                 "else",
-                                // Legacy logic
                                 new BsonDocument("$cond", new BsonDocument
                                 {
                                     {
@@ -538,7 +591,7 @@ namespace HNTAS.Core.Api.Services
                     { "preserveNullAndEmptyArrays", true }
                 }),
 
-                // Existing organisation heat networks
+                // Organisation heat networks
                 new BsonDocument("$lookup", new BsonDocument
                 {
                     { "from", "heat_networks" },
@@ -574,7 +627,7 @@ namespace HNTAS.Core.Api.Services
                     { "as", "mappedRoleMappingHeatNetworks" }
                 }),
 
-                // Get ALL organisations referenced by RoleMappings
+                // Organisations referenced by RoleMappings
                 new BsonDocument("$lookup", new BsonDocument
                 {
                     { "from", "organisations" },
@@ -583,7 +636,7 @@ namespace HNTAS.Core.Api.Services
                     { "as", "roleMappingOrganisations" }
                 }),
 
-                // Get heat networks using organisations.hnIds
+                // Heat networks belonging to RoleMapping organisations
                 new BsonDocument("$lookup", new BsonDocument
                 {
                     { "from", "heat_networks" },
@@ -750,6 +803,7 @@ namespace HNTAS.Core.Api.Services
                                 new BsonDocument
                                 {
                                     { "role", "$$mapping.role" },
+
                                     {
                                         "heatNetwork",
                                         new BsonDocument("$arrayElemAt", new BsonArray
@@ -806,6 +860,7 @@ namespace HNTAS.Core.Api.Services
                                 })
                             },
                             { "as", "mapping" },
+
                             {
                                 "in",
                                 new BsonDocument
@@ -817,19 +872,34 @@ namespace HNTAS.Core.Api.Services
                                         "heatNetworks",
                                         new BsonDocument("$cond", new BsonDocument
                                         {
-                                            // HnId == null: all networks from the organisation's hnIds
+                                            // Organisation-level RP/NM:
+                                            // HnId is null, so return all networks
+                                            // belonging to the mapping's organisation.
                                             {
                                                 "if",
-                                                new BsonDocument("$eq", new BsonArray
+                                                new BsonDocument("$and", new BsonArray
                                                 {
-                                                    new BsonDocument("$ifNull", new BsonArray
+                                                    new BsonDocument("$eq", new BsonArray
                                                     {
-                                                        "$$mapping.hnId",
+                                                        new BsonDocument("$ifNull", new BsonArray
+                                                        {
+                                                            "$$mapping.hnId",
+                                                            BsonNull.Value
+                                                        }),
                                                         BsonNull.Value
                                                     }),
-                                                    BsonNull.Value
+                                                    new BsonDocument("$in", new BsonArray
+                                                    {
+                                                        "$$mapping.role",
+                                                        new BsonArray
+                                                        {
+                                                            UserRole.ResponsibleParty.ToString(),
+                                                            UserRole.NetworkManager.ToString()
+                                                        }
+                                                    })
                                                 })
                                             },
+
                                             {
                                                 "then",
                                                 new BsonDocument("$map", new BsonDocument
@@ -848,43 +918,7 @@ namespace HNTAS.Core.Api.Services
                                                                 new BsonDocument("$in", new BsonArray
                                                                 {
                                                                     "$$hn.hnId",
-
-                                                                    // Get hnIds for this mapping's OrgId
-                                                                    new BsonDocument("$reduce", new BsonDocument
-                                                                    {
-                                                                        {
-                                                                            "input",
-                                                                            new BsonDocument("$filter", new BsonDocument
-                                                                            {
-                                                                                {
-                                                                                    "input",
-                                                                                    "$roleMappingOrganisations"
-                                                                                },
-                                                                                { "as", "org" },
-                                                                                {
-                                                                                    "cond",
-                                                                                    new BsonDocument("$eq", new BsonArray
-                                                                                    {
-                                                                                        "$$org.orgId",
-                                                                                        "$$mapping.orgId"
-                                                                                    })
-                                                                                }
-                                                                            })
-                                                                        },
-                                                                        { "initialValue", new BsonArray() },
-                                                                        {
-                                                                            "in",
-                                                                            new BsonDocument("$concatArrays", new BsonArray
-                                                                            {
-                                                                                "$$value",
-                                                                                new BsonDocument("$ifNull", new BsonArray
-                                                                                {
-                                                                                    "$$this.hnIds",
-                                                                                    new BsonArray()
-                                                                                })
-                                                                            })
-                                                                        }
-                                                                    })
+                                                                    getOrganisationHnIds
                                                                 })
                                                             }
                                                         })
@@ -902,7 +936,8 @@ namespace HNTAS.Core.Api.Services
                                                 })
                                             },
 
-                                            // HnId populated: only the specifically mapped network
+                                            // Heat-network-specific DDH/Contributor:
+                                            // Return only the mapped network.
                                             {
                                                 "else",
                                                 new BsonDocument("$map", new BsonDocument
@@ -928,38 +963,7 @@ namespace HNTAS.Core.Api.Services
                                                                     new BsonDocument("$in", new BsonArray
                                                                     {
                                                                         "$$hn.hnId",
-                                                                        new BsonDocument("$reduce", new BsonDocument
-                                                                        {
-                                                                            {
-                                                                                "input",
-                                                                                new BsonDocument("$filter", new BsonDocument
-                                                                                {
-                                                                                    { "input", "$roleMappingOrganisations" },
-                                                                                    { "as", "org" },
-                                                                                    {
-                                                                                        "cond",
-                                                                                        new BsonDocument("$eq", new BsonArray
-                                                                                        {
-                                                                                            "$$org.orgId",
-                                                                                            "$$mapping.orgId"
-                                                                                        })
-                                                                                    }
-                                                                                })
-                                                                            },
-                                                                            { "initialValue", new BsonArray() },
-                                                                            {
-                                                                                "in",
-                                                                                new BsonDocument("$concatArrays", new BsonArray
-                                                                                {
-                                                                                    "$$value",
-                                                                                    new BsonDocument("$ifNull", new BsonArray
-                                                                                    {
-                                                                                        "$$this.hnIds",
-                                                                                        new BsonArray()
-                                                                                    })
-                                                                                })
-                                                                            }
-                                                                        })
+                                                                        getOrganisationHnIds
                                                                     })
                                                                 })
                                                             }

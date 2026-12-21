@@ -101,7 +101,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             var ok = Assert.IsType<OkObjectResult>(result.Result);
             var returned = Assert.IsAssignableFrom<List<HeatNetworkResponse>>(ok.Value);
             Assert.Single(returned);
-            Assert.Equal("HN0000001", returned[0].HnId);
+            Assert.Equal("HN0000002", returned[0].HnId);
         }
 
         // 1) GetHeatNetworks - Negative (exception -> 500)

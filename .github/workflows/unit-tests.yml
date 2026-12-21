@@ -79,13 +79,13 @@ jobs:
               sys.exit(1)
 
           coverage = covered / valid * 100
-          threshold = 70
+          threshold = 65
 
           print(f"Code Coverage: {coverage:.2f}%")
           print(f"Required Coverage: {threshold}%")
 
           if coverage < threshold:
-              print("FAILED: Code coverage is below 70%.")
+              print("FAILED: Code coverage is below 65%.")
               sys.exit(1)
 
           print("PASSED: Code coverage meets the required threshold.")

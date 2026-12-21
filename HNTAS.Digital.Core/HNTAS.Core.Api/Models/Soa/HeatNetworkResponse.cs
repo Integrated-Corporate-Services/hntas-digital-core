@@ -11,7 +11,7 @@ namespace HNTAS.Core.Api.Models.Soa
         public string UHnId { get; set; } = null!;
         public string HnId { get; set; } = null!;
         public string? OrgId { get; set; }
-        public bool SuppliesSixOrMoreUnits { get; set; }
+        public bool? SuppliesSixOrMoreUnits { get; set; }
         public NetworkBuildStatus? NetworkBuildStatus { get; set; }
         public string? MainEnergyCentreName { get; set; }
         public MainEnergyCentreStatus? MainEnergyCentreStatus { get; set; }
@@ -38,6 +38,7 @@ namespace HNTAS.Core.Api.Models.Soa
         public DesignConstructionLogResponse? DesignConstructionLog { get; set; }
         public DateTime? OfgemImportedDate { get; set; }
         public string? OfgemUserEmailId { get; set; }
+        public bool? IsNetworkChangedSinceAuthenticated { get; set; }
 
     }
 

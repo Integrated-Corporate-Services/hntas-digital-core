@@ -23,17 +23,17 @@ jobs:
 
       - name: Restore dependencies
         run: |
-          dotnet restore ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj
+          dotnet restore ./HNTAS.Digital.Core/HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj
 
       - name: Build test project
         run: |
-          dotnet build ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
+          dotnet build ./HNTAS.Digital.Core/HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
             --no-restore \
             --configuration Release
 
       - name: Run Unit Tests with Code Coverage
         run: |
-          dotnet test ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
+          dotnet test ./HNTAS.Digital.Core/HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
             --no-build \
             --configuration Release \
             --collect:"XPlat Code Coverage" \

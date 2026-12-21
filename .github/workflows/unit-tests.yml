@@ -1,0 +1,100 @@
+name: "Unit Tests and Code Coverage"
+
+on:
+  pull_request:
+    branches: [ main, test, staging, dev ]
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit Tests and Coverage
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10.0
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: |
+          dotnet restore ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj
+
+      - name: Build test project
+        run: |
+          dotnet build ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
+            --no-restore \
+            --configuration Release
+
+      - name: Run Unit Tests with Code Coverage
+        run: |
+          dotnet test ./HNTAS.Digital.Core\HNTAS.Digital.Core.Tests/HNTAS.Digital.Core.Tests.csproj \
+            --no-build \
+            --configuration Release \
+            --collect:"XPlat Code Coverage" \
+            --results-directory ./TestResults
+
+      - name: Install ReportGenerator
+        run: dotnet tool install --global dotnet-reportgenerator-globaltool
+
+      - name: Generate Coverage Report
+        run: |
+          reportgenerator \
+            "-reports:TestResults/**/coverage.cobertura.xml" \
+            "-targetdir:CoverageReport" \
+            "-reporttypes:Html;TextSummary"
+
+      - name: Check Code Coverage Threshold
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          reports = glob.glob(
+              "TestResults/**/coverage.cobertura.xml",
+              recursive=True
+          )
+
+          if not reports:
+              print("ERROR: No code coverage reports found.")
+              sys.exit(1)
+
+          covered = 0
+          valid = 0
+
+          for report in reports:
+              root = ET.parse(report).getroot()
+              covered += int(root.attrib["lines-covered"])
+              valid += int(root.attrib["lines-valid"])
+
+          if valid == 0:
+              print("ERROR: No coverable lines found.")
+              sys.exit(1)
+
+          coverage = covered / valid * 100
+          threshold = 70
+
+          print(f"Code Coverage: {coverage:.2f}%")
+          print(f"Required Coverage: {threshold}%")
+
+          if coverage < threshold:
+              print("FAILED: Code coverage is below 70%.")
+              sys.exit(1)
+
+          print("PASSED: Code coverage meets the required threshold.")
+          PY
+
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-coverage-report
+          path: CoverageReport/
+          if-no-files-found: ignore

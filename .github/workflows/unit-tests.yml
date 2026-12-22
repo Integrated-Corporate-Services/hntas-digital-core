@@ -91,7 +91,7 @@ jobs:
           line_coverage = (lines_covered / lines_valid) * 100
           branch_coverage = (branches_covered / branches_valid) * 100
 
-          line_threshold = 70
+          line_threshold = 80
           branch_threshold = 50
 
           print("===================================")
@@ -109,7 +109,7 @@ jobs:
           failed = False
 
           if line_coverage < line_threshold:
-              print("FAILED: Line coverage is below 70%.")
+              print("FAILED: Line coverage is below 80%.")
               failed = True
           else:
               print("PASSED: Line coverage meets the required threshold.")

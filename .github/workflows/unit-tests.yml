@@ -66,29 +66,65 @@ jobs:
               print("ERROR: No code coverage reports found.")
               sys.exit(1)
 
-          covered = 0
-          valid = 0
+          lines_covered = 0
+          lines_valid = 0
+          branches_covered = 0
+          branches_valid = 0
 
           for report in reports:
               root = ET.parse(report).getroot()
-              covered += int(root.attrib["lines-covered"])
-              valid += int(root.attrib["lines-valid"])
 
-          if valid == 0:
+              lines_covered += int(root.attrib["lines-covered"])
+              lines_valid += int(root.attrib["lines-valid"])
+
+              branches_covered += int(root.attrib["branches-covered"])
+              branches_valid += int(root.attrib["branches-valid"])
+
+          if lines_valid == 0:
               print("ERROR: No coverable lines found.")
               sys.exit(1)
 
-          coverage = covered / valid * 100
-          threshold = 70
-
-          print(f"Code Coverage: {coverage:.2f}%")
-          print(f"Required Coverage: {threshold}%")
-
-          if coverage < threshold:
-              print("FAILED: Code coverage is below 70%.")
+          if branches_valid == 0:
+              print("ERROR: No coverable branches found.")
               sys.exit(1)
 
-          print("PASSED: Code coverage meets the required threshold.")
+          line_coverage = (lines_covered / lines_valid) * 100
+          branch_coverage = (branches_covered / branches_valid) * 100
+
+          line_threshold = 70
+          branch_threshold = 50
+
+          print("===================================")
+          print("       Code Coverage Report        ")
+          print("===================================")
+
+          print(f"Line Coverage: {line_coverage:.2f}%")
+          print(f"Required Line Coverage: {line_threshold}%")
+
+          print(f"Branch Coverage: {branch_coverage:.2f}%")
+          print(f"Required Branch Coverage: {branch_threshold}%")
+
+          print("===================================")
+
+          failed = False
+
+          if line_coverage < line_threshold:
+              print("FAILED: Line coverage is below 70%.")
+              failed = True
+          else:
+              print("PASSED: Line coverage meets the required threshold.")
+
+          if branch_coverage < branch_threshold:
+              print("FAILED: Branch coverage is below 50%.")
+              failed = True
+          else:
+              print("PASSED: Branch coverage meets the required threshold.")
+
+          if failed:
+              print("FAILED: Code coverage requirements not met.")
+              sys.exit(1)
+
+          print("SUCCESS: All code coverage requirements met.")
           PY
 
       - name: Upload Coverage Report

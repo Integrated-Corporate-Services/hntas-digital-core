@@ -43,7 +43,7 @@ namespace HNTAS.Core.Api.DataMigrations
         private async Task CreateIndexAsync(string collectionName, string fieldName, bool unique)
         {
             var collection = _mongoDatabase.GetCollection<BsonDocument>(collectionName);
-            var expectedName = unique ? $"{fieldName}_unique" : $"{fieldName}_nonunique";
+            var expectedName = unique ? $"{collectionName}_{fieldName}_unique" : $"{collectionName}_{fieldName}_nonunique";
 
             var indexModel = new CreateIndexModel<BsonDocument>(
                 Builders<BsonDocument>.IndexKeys.Ascending(fieldName),

@@ -171,6 +171,7 @@ builder.Services.AddSingleton<IFuelTypeService, FuelTypeService>();
 builder.Services.AddSingleton<IHeatRecoverySourceService, HeatRecoverySourceService>();
 
 //Data Migrations
+builder.Services.AddScoped<IDataMigration, CreateMongoIndexes>();
 builder.Services.AddScoped<IDataMigration, SeedCountriesAndTerritories>();
 builder.Services.AddScoped<IDataMigration, SeedFuelTypes>();
 builder.Services.AddScoped<IDataMigration, SeedHeatRecoverySources>();

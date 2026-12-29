@@ -1,4 +1,5 @@
 ﻿using AutoMapper;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Extensions;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using System.Net.Mime;
+using System.Security.Claims;
 
 namespace HNTAS.Core.Api.Controllers;
 
@@ -356,14 +358,17 @@ public class UsersController : ControllerBase
     /// <summary>
     /// Update Organisation Details for a User
     /// </summary>
-    [HttpPatch("{id:length(24)}/org-details")]
+    [Authorize(Policy = SecurityConstants.Policies.CanAddOrganisation)]
+    [HttpPatch("update-user-org-details")]
     [Consumes(MediaTypeNames.Application.Json)]
     [ProducesResponseType(typeof(User), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<User>> UpdateUserAndOrgDetails(string id, [FromBody] UpdateUserOrganisationRequest request)
+    public async Task<ActionResult<User>> UpdateUserAndOrgDetails([FromBody] UpdateUserOrganisationRequest request)
     {
+        var userId = User.FindFirstValue(SecurityConstants.Claims.UserId);
+
         // Contact details validation logic remains the same
         var (landline, extension, mobile) = ContactDetailsValidationHelper.GetValidatedContactDetails(
             request.PreferredContactType,
@@ -380,16 +385,16 @@ public class UsersController : ControllerBase
         if (!ModelState.IsValid)
         {
             _logger.LogWarning("Invalid organisation details update data for user ID: {UserId}. Errors: {Errors}",
-                id.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+                userId.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
             return ValidationProblem(ModelState);
         }
 
         try
         {
-            var existingUser = await _userService.GetByIdAsync(id);
+            var existingUser = await _userService.GetByIdAsync(userId);
             if (existingUser == null)
             {
-                _logger.LogWarning("User with ID {UserId} not found for organisation details update.", id.ToSafeLog());
+                _logger.LogWarning("User with ID {UserId} not found for organisation details update.", userId.ToSafeLog());
                 return NotFound();
             }
 
@@ -451,7 +456,7 @@ public class UsersController : ControllerBase
                 }
             }
 
-            await _userService.UpdateAsync(id, existingUser);
+            await _userService.UpdateAsync(userId, existingUser);
 
             // Ofgem Record processing
             var existingNetworks = await _heatNetworkService.GetByOfgemEmailIdAsync(existingUser.EmailId);
@@ -468,7 +473,7 @@ public class UsersController : ControllerBase
                 }
             }
 
-            _logger.LogInformation("Organisation details and status updated for user {UserId}. Generated OrgId: {OrgId}", id.ToSafeLog(), newOrg.Id);
+            _logger.LogInformation("Organisation details and status updated for user {UserId}. Generated OrgId: {OrgId}", userId.ToSafeLog(), newOrg.Id);
 
             await _emailService.TrySendOrgCreatedEmailAsync(existingUser, newOrg);
 
@@ -476,7 +481,7 @@ public class UsersController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error updating organisation details for user {UserId}", id.ToSafeLog());
+            _logger.LogError(ex, "Error updating organisation details for user {UserId}", userId.ToSafeLog());
             return StatusCode(StatusCodes.Status500InternalServerError, new ProblemDetails
             {
                 Status = StatusCodes.Status500InternalServerError,

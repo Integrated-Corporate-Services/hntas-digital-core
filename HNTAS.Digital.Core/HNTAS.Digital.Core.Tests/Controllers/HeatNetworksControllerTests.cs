@@ -304,7 +304,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(u => u.UpdateAsync(It.IsAny<string>(), It.IsAny<User>())).Returns(Task.CompletedTask);
             _mockEmailService.Setup(e => e.TrySendHeatNetworkRegistrationEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
             // Act
-            var result = await _controller.AddHeatNetwork(input);
+            var result = await _controller.AddHeatNetwork(input.OrgId, input);
 
             // Assert
             var created = Assert.IsType<CreatedAtActionResult>(result.Result);
@@ -401,7 +401,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 .Returns(Task.CompletedTask);
 
             // Act
-            var result = await _controller.AddHeatNetwork(input);
+            var result = await _controller.AddHeatNetwork(input.OrgId, input);
 
             // Assert
             var created = Assert.IsType<CreatedAtActionResult>(result.Result);
@@ -446,7 +446,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockHnService.Setup(s => s.CreateAsync(It.IsAny<HeatNetwork>(), It.IsAny<bool>())).ThrowsAsync(new Exception("write failed"));
 
             // Act
-            var result = await _controller.AddHeatNetwork(input);
+            var result = await _controller.AddHeatNetwork(input.OrgId, input);
 
             // Assert
             var objResult = Assert.IsType<ObjectResult>(result.Result);

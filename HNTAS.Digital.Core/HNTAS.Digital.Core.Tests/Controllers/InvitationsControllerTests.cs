@@ -1,15 +1,19 @@
 using AutoMapper;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Controllers;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
 using HNTAS.Core.Api.Models.Users;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
+using System.Security.Claims;
 
 namespace HNTAS.Digital.Core.Tests.Controllers
 {
@@ -25,9 +29,11 @@ namespace HNTAS.Digital.Core.Tests.Controllers
         private readonly Mock<INotificationHistoryService> _mockNotificationHistory = new();
         private readonly Mock<IMapper> _mockMapper = new();
 
-        private InvitationsController CreateController()
+        private readonly Mock<IAuthorizationService> _mockAuthrizationService = new();
+
+        private InvitationsController CreateController(string userId = "inviter-123")
         {
-            return new InvitationsController(
+            var controller = new InvitationsController(
                 _mockUserService.Object,
                 _mockInvitationService.Object,
                 _mockLogger.Object,
@@ -36,8 +42,21 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 _mockHnService.Object,
                 _mockMapper.Object,
                 _mockOrganisationService.Object,
-                _mockNotificationHistory.Object
+                _mockNotificationHistory.Object,
+                _mockAuthrizationService.Object
             );
+
+
+            var claims = new[] { new Claim(SecurityConstants.Claims.UserId, userId) };
+            controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
+                }
+            };
+
+            return controller;
         }
 
         [Fact]
@@ -135,10 +154,13 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     return Task.CompletedTask;
                 });
 
+            _mockAuthrizationService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Success());
+
             var controller = CreateController();
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             var createdResult = Assert.IsType<ObjectResult>(result);
@@ -163,7 +185,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 LastName = "User",
                 HnId = "HN100001",
                 OrgId = null,
-                ContributorRoles = new List<ContributorRole> { ContributorRole.Certifier },
+                ContributorRoles = new List<ContributorRole> { ContributorRole.DesignatedDutyHolder },
                 RolesToReplace = new List<ContributorRole>()
             };
 
@@ -178,10 +200,13 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockHnService.Setup(h => h.GetByHnIdAsync(It.IsAny<string>())).ReturnsAsync((HeatNetwork)null!);
 
-            var controller = CreateController();
+            _mockAuthrizationService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Success());
+
+            var controller = CreateController(inviterId);
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             Assert.IsType<NotFoundObjectResult>(result);
@@ -217,16 +242,55 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 });
 
             _mockUserService.Setup(h => h.GetByIdAsync(It.IsAny<string>())).ReturnsAsync((User)null!);
+            _mockAuthrizationService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Success());
 
             var controller = CreateController();
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             Assert.IsType<NotFoundResult>(result);
 
         }
+
+        [Fact]
+        public async Task AddUserInvitation_Forbidden_WhenAuthorizationFails()
+        {
+            // Arrange
+            var inviterId = "inviter-123";
+            var existingUser = new User { Id = inviterId, EmailId = "inviter@example.com" };
+            _mockUserService.Setup(u => u.GetByIdAsync(inviterId)).ReturnsAsync(existingUser);
+
+            var request = new AddInvitationRequest
+            {
+                EmailAddress = "newuser@example.com",
+                FirstName = "New",
+                LastName = "User",
+                HnId = null,
+                OrgId = null,
+                ContributorRoles = new List<ContributorRole> { ContributorRole.Certifier },
+                RolesToReplace = new List<ContributorRole>()
+            };
+
+            _mockAuthrizationService
+                .Setup(a => a.AuthorizeAsync(
+                    It.IsAny<ClaimsPrincipal>(),
+                    It.IsAny<object>(),
+                    SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Failed());
+
+            var controller = CreateController(inviterId);
+
+            // Act
+            var result = await controller.AddUserInvitation(request);
+
+            // Assert
+            Assert.IsType<ForbidResult>(result);
+            _mockInvitationService.Verify(i => i.CreateAsync(It.IsAny<Invitation>()), Times.Never);
+        }
+
 
         [Fact]
         public async Task AddUserInvitation_ThrowException()
@@ -246,10 +310,13 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 RolesToReplace = new List<ContributorRole>()
             };
 
+            _mockAuthrizationService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Success());
+
             var controller = CreateController();
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             var res = Assert.IsType<ObjectResult>(result);
@@ -292,13 +359,16 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                     return Task.CompletedTask;
                 });
 
+            _mockAuthrizationService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object>(), SecurityConstants.Policies.CanAddInvitation))
+                .ReturnsAsync(AuthorizationResult.Success());
+
             _mockUserService.Setup(h => h.GetByIdAsync(It.IsAny<string>())).ReturnsAsync(new User { Id = "test", HnRoleMappings = new List<HnRoleMapping> { new HnRoleMapping { HnId = "HN100001", Role = ContributorRole.NetworkManager } }, Roles = new List<UserRole> { invitorRole } });
             _mockUserService.Setup(u => u.UpdateAsync(It.IsAny<string>(), It.IsAny<User>())).Returns(Task.CompletedTask);
             _mockEmailService.Setup(e => e.TrySendHNDiscontinedEmailAsync(It.IsAny<User>(), It.IsAny<string>(), It.IsAny<ContributorRole>())).Returns(Task.CompletedTask);
             var controller = CreateController();
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             Assert.IsType<ObjectResult>(result);
@@ -320,7 +390,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             controller.ModelState.AddModelError("EmailAddress", "EmailAddress is required.");
 
             // Act
-            var result = await controller.AddUserInvitation(inviterId, request);
+            var result = await controller.AddUserInvitation(request);
 
             // Assert
             var badRequest = Assert.IsType<ObjectResult>(result);
@@ -598,6 +668,8 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             var okResult = Assert.IsType<OkObjectResult>(result);
             Assert.Equal("user-001", okResult.Value);
         }
+
+
 
     }
 }

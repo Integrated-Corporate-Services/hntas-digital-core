@@ -1,16 +1,17 @@
 ﻿using AutoMapper;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Extensions;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
-using HNTAS.Core.Api.Models.Contributor;
 using HNTAS.Core.Api.Models.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MongoDB.Bson;
 using System.Net.Mime;
+using System.Security.Claims;
 
 namespace HNTAS.Core.Api.Controllers;
 
@@ -27,6 +28,7 @@ public class UsersController : ControllerBase
     private readonly IMapper _mapper;
     private readonly IEmailService _emailService;
     private readonly IHeatNetworkService _heatNetworkService;
+    private readonly IConfiguration _configuration;
 
 
     public UsersController(IUserService userService,
@@ -38,7 +40,8 @@ public class UsersController : ControllerBase
                            IEmailService emailService,
                            IHeatNetworkService heatNetworkService,
                            IAuditService auditService,
-                           INotificationHistoryService notificationHistoryService)
+                           INotificationHistoryService notificationHistoryService,
+                           IConfiguration configuration)
     {
         _userService = userService;
         _organisationService = organizationService;
@@ -48,6 +51,7 @@ public class UsersController : ControllerBase
         _orgCounterService = orgCounterService;
         _heatNetworkService = heatNetworkService;
         _mapper = mapper;
+        _configuration = configuration;
     }
 
     /// <summary>
@@ -354,14 +358,17 @@ public class UsersController : ControllerBase
     /// <summary>
     /// Update Organisation Details for a User
     /// </summary>
-    [HttpPatch("{id:length(24)}/org-details")]
+    [Authorize(Policy = SecurityConstants.Policies.CanAddOrganisation)]
+    [HttpPatch("update-user-org-details")]
     [Consumes(MediaTypeNames.Application.Json)]
     [ProducesResponseType(typeof(User), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<User>> UpdateUserAndOrgDetails(string id, [FromBody] UpdateUserOrganisationRequest request)
+    public async Task<ActionResult<User>> UpdateUserAndOrgDetails([FromBody] UpdateUserOrganisationRequest request)
     {
+        var userId = User.FindFirstValue(SecurityConstants.Claims.UserId);
+
         // Contact details validation logic remains the same
         var (landline, extension, mobile) = ContactDetailsValidationHelper.GetValidatedContactDetails(
             request.PreferredContactType,
@@ -378,16 +385,16 @@ public class UsersController : ControllerBase
         if (!ModelState.IsValid)
         {
             _logger.LogWarning("Invalid organisation details update data for user ID: {UserId}. Errors: {Errors}",
-                id.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+                userId.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
             return ValidationProblem(ModelState);
         }
 
         try
         {
-            var existingUser = await _userService.GetByIdAsync(id);
+            var existingUser = await _userService.GetByIdAsync(userId);
             if (existingUser == null)
             {
-                _logger.LogWarning("User with ID {UserId} not found for organisation details update.", id.ToSafeLog());
+                _logger.LogWarning("User with ID {UserId} not found for organisation details update.", userId.ToSafeLog());
                 return NotFound();
             }
 
@@ -417,16 +424,39 @@ public class UsersController : ControllerBase
             existingUser.ContactNumberExtension = request.ContactNumberExtension;
             existingUser.Status = UserStatus.Active; // Set status as active here
 
-            if (existingUser.Roles == null)
+            var useRoleMappings = _configuration.GetValue<bool>("FeatureFlags:UseRoleMappings");
+
+            //this is first time user is created and org is linked, so we need to add the role mapping for the user
+            if (useRoleMappings)
             {
-                existingUser.Roles = new List<UserRole>() { request.Role };
+                existingUser.RoleMappings ??= new List<RoleMapping>();
+
+                if (!existingUser.RoleMappings.Any(r =>
+                    r.OrgId == newOrg.OrgId &&
+                    r.HnId == null &&
+                    r.Role == request.Role))
+                {
+                    existingUser.RoleMappings.Add(new RoleMapping
+                    {
+                        OrgId = newOrg.OrgId,
+                        HnId = null,
+                        Role = request.Role
+                    });
+                }
             }
-            else if (!existingUser.Roles.Contains(request.Role))
+            else
             {
-                existingUser.Roles.Add(request.Role);
+                if (existingUser.Roles == null)
+                {
+                    existingUser.Roles = new List<UserRole>() { request.Role };
+                }
+                else if (!existingUser.Roles.Contains(request.Role))
+                {
+                    existingUser.Roles.Add(request.Role);
+                }
             }
 
-            await _userService.UpdateAsync(id, existingUser);
+            await _userService.UpdateAsync(userId, existingUser);
 
             // Ofgem Record processing
             var existingNetworks = await _heatNetworkService.GetByOfgemEmailIdAsync(existingUser.EmailId);
@@ -443,7 +473,7 @@ public class UsersController : ControllerBase
                 }
             }
 
-            _logger.LogInformation("Organisation details and status updated for user {UserId}. Generated OrgId: {OrgId}", id.ToSafeLog(), newOrg.Id);
+            _logger.LogInformation("Organisation details and status updated for user {UserId}. Generated OrgId: {OrgId}", userId.ToSafeLog(), newOrg.Id);
 
             await _emailService.TrySendOrgCreatedEmailAsync(existingUser, newOrg);
 
@@ -451,7 +481,7 @@ public class UsersController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error updating organisation details for user {UserId}", id.ToSafeLog());
+            _logger.LogError(ex, "Error updating organisation details for user {UserId}", userId.ToSafeLog());
             return StatusCode(StatusCodes.Status500InternalServerError, new ProblemDetails
             {
                 Status = StatusCodes.Status500InternalServerError,
@@ -722,10 +752,10 @@ public class UsersController : ControllerBase
     // TODO - Not updating because the feature shall be discarded soon. Either update or discard this method, once dhb-690 implemented
     #region managed-users delete/update
     [HttpGet("managed-users")]
-    [ProducesResponseType(typeof(List<ManagedUserResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(List<InvitedUserDetailsResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Produces("application/json")]
-    public async Task<ActionResult<List<ManagedUserResponse>>> GetManagedUsersAsync(string userId, bool networkManagersOnly = false)
+    public async Task<ActionResult<List<InvitedUserDetailsResponse>>> GetManagedUsersAsync(string userId, bool networkManagersOnly = false)
     {
         var user = await _userService.GetUserWithDetailsAsync(userId);
         if (user == null)
@@ -733,13 +763,13 @@ public class UsersController : ControllerBase
             _logger.LogWarning("User with ID {UserId} not found.", userId.ToSafeLog());
             return NotFound();
         }
-        var managedUsers = new List<ManagedUserResponse>();
+        var managedUsers = new List<InvitedUserDetailsResponse>();
 
         // Get invitations and registered users
         var invitations = await _invitationService.GetInvitedUsersAsRegisteredAsync(user.Id);
         var invitedEmails = invitations.Select(i => i.EmailId).Distinct().ToList();
         var invitedUsersDetail = await _userService.GetUsersByInvitedEmailsWithDetailsAsync(invitedEmails);
-        var registeredUsers = _mapper.Map<List<ManagedUserResponse>>(invitedUsersDetail);
+        var registeredUsers = _mapper.Map<List<InvitedUserDetailsResponse>>(invitedUsersDetail);
         foreach (var ruser in registeredUsers)
         {
             var sourceUser = invitedUsersDetail.FirstOrDefault(x => x.Id == ruser.Id);
@@ -809,54 +839,66 @@ public class UsersController : ControllerBase
     }
     #endregion
 
-    [HttpGet("ddh-and-contributors-paginated")]
-    [ProducesResponseType(typeof(PagedResult<ManagedUserResponse>), StatusCodes.Status200OK)]
+    [HttpGet("invited-users-paginated")]
+    [ProducesResponseType(typeof(PagedResult<InvitedUserDetailsResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Produces("application/json")]
-    public async Task<ActionResult<PagedResult<ManagedUserResponse>>> GetDdhAndContributorsPaginated(
+    public async Task<ActionResult<PagedResult<InvitedUserDetailsResponse>>> GetInvitedUsersByRolesPaginated(
         string invitationId,
         string OrganisationId,
+        [FromQuery(Name = "roles")] string[] roles,
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] string sortBy = "firstName",
         [FromQuery] string sortDirection = "asc")
     {
+
+        if (roles == null || roles.Length == 0)
+        {
+            return BadRequest("At least one user role must be provided.");
+        }
+
+        var parsedRoles = new List<UserRole>();
+
+        foreach (var role in roles.SelectMany(r => r.Split(',', StringSplitOptions.TrimEntries)))
+        {
+            if (string.IsNullOrWhiteSpace(role) ||
+                !Enum.TryParse<UserRole>(role, true, out var parsedRole) ||
+                !Enum.IsDefined(typeof(UserRole), parsedRole))
+            {
+                return BadRequest($"Invalid user role: {role}");
+            }
+
+            if (!parsedRoles.Contains(parsedRole))
+            {
+                parsedRoles.Add(parsedRole);
+            }
+        }
+
         var userInvitation = await _invitationService.GetByIdAsync(invitationId);
 
-        //var user = await _userService.GetUserWithDetailsAsync(userId);
-        //if (user == null)
-        //{
-        //    _logger.LogWarning("User with ID {UserId} not found.", userId.ToSafeLog());
-        //    return NotFound();
-        //}
-        var managedUsers = new List<ManagedUserResponse>();
+        var managedUsers = new List<InvitedUserDetailsResponse>();
 
-        //var orgId = user.Roles!.Contains(UserRole.ResponsibleParty) ? user.Organisation!.OrgId : user.ActiveContributingOrgId;
-        //var invitedRoles = user.InvitedRoles!.Contains(ContributorRole.DesignatedDutyHolder) ? 
-        //    new List<string> { ContributorRole.DesignatedDutyHolder.ToString() } : 
-        //    new List<string> { ContributorRole.Contributor.ToString() };
-
-        var invitedRoles = new List<string> { ContributorRole.DesignatedDutyHolder.ToString(), ContributorRole.Contributor.ToString() };
-
-        var (invitations, totalCount) = await _invitationService.GetInvitedUsersDdhAndContributorsAsync(OrganisationId, userInvitation.InvitedEmail, invitedRoles, pageNumber, pageSize, sortBy, sortDirection);
+        var (invitations, totalCount) = await _invitationService.GetInvitedUsersByRolesAsync(OrganisationId, userInvitation.InvitedEmail, parsedRoles, pageNumber, pageSize, sortBy, sortDirection);
         
         // get the invitations where the status is accepted
         var acceptedInvitations = invitations.Where(i => i.Status == InvitationStatus.Accepted.ToString()).ToList();
 
-        var usersStatusFromAcceptedInvitation = await _userService.GetActiveUsers(acceptedInvitations);
+        var usersStatusFromAcceptedInvitation = await _userService.GetActiveInvitedUsers(acceptedInvitations);
 
         foreach (var userStatus in usersStatusFromAcceptedInvitation)
         {
-            var invitation = invitations.FirstOrDefault(i => i.EmailId == userStatus.EmailId && i.HeatNetworks!.Any(hn => hn.HnId == (userStatus.HeatNetworks!.FirstOrDefault()?.HnId)));
+            var invitation = acceptedInvitations.FirstOrDefault(i => i.EmailId == userStatus.EmailId && i.HeatNetworks!.Any(hn => hn.HnId == (userStatus.HeatNetworks!.FirstOrDefault()?.HnId)));
             if (invitation != null)
             {
                 invitation.Status = userStatus.Status;
             }
         }
 
-        _logger.LogInformation("Managed users retrieved successfully for invitation ID: {InvitationId}", userInvitation.Id.ToSafeLog());
+        _logger.LogInformation("GetInvitedUsersByRolesPaginated users retrieved successfully for invitation ID: {InvitationId}", userInvitation.Id.ToSafeLog());
+        
 
-        return Ok(new PagedResult<ManagedUserResponse>
+        return Ok(new PagedResult<InvitedUserDetailsResponse>
         {
             Items = invitations,
             TotalCount =  (int)totalCount,

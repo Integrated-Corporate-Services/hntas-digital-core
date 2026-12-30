@@ -21,6 +21,7 @@ namespace HNTAS.Core.Api.Models
         public UserStatus Status { get; set; }
         public List<UserRole>? Roles { get; set; }
         public List<HnRoleMappingsUserResult>? HnRoleMappings { get; set; }
+        public List<RoleMappingsUserResult>? RoleMappings { get; set; }
         public OrganisationResponse? Organisation { get; set; }
         public List<HeatNetworkUserResponse>? HeatNetworks { get; set; }
         public List<string>? ContributingOrganisations { get; set; }

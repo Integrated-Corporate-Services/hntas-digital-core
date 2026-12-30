@@ -1,9 +1,8 @@
 ﻿using HNTAS.Core.Api.Configuration;
 using HNTAS.Core.Api.Data.Models;
-using HNTAS.Core.Api.Enums;
-using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
 using HNTAS.Core.Api.Services;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
@@ -20,6 +19,7 @@ namespace HNTAS.Digital.Core.Tests.Services
         private readonly Mock<IMongoCollection<Organisation>> _mockOrgCollection;
         private readonly Mock<IMongoDatabase> _mockDatabase;
         private readonly Mock<IOptions<AWSDocDbSettings>> _mockSettings;
+        private readonly Mock<IConfiguration> _mockConfiguration;
         private readonly UserService _sut;
 
         public UserServiceTests()
@@ -34,6 +34,8 @@ namespace HNTAS.Digital.Core.Tests.Services
                 .Returns(_mockUserCollection.Object);
             _mockDatabase.Setup(db => db.GetCollection<Organisation>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings?>()))
                 .Returns(_mockOrgCollection.Object);
+            _mockConfiguration = new Mock<IConfiguration>();
+
             // Setup the mock settings to return a dummy connection string
             var settings = new AWSDocDbSettings
             {
@@ -43,8 +45,12 @@ namespace HNTAS.Digital.Core.Tests.Services
 
             _mockSettings.Setup(s => s.Value).Returns(settings);
 
+            _mockConfiguration
+              .Setup(c => c.GetSection("FeatureFlags:UseRoleMappings").Value)
+              .Returns("false");
+
             // Initialize the UserService with the mocked dependencies
-            _sut = new UserService(_mockDatabase.Object, _mockSettings.Object, _mockLogger.Object );
+            _sut = new UserService(_mockDatabase.Object, _mockSettings.Object, _mockLogger.Object, _mockConfiguration.Object);
         }
 
         [Fact]
@@ -478,7 +484,33 @@ namespace HNTAS.Digital.Core.Tests.Services
         public async Task UpdateUserNetwork_ShouldUpdateUser()
         {
             // Arrange
+            var user = new User
+            {
+                Id = "userId",
+                RoleMappings = new List<RoleMapping>(),
+                HnRoleMappings = new List<HnRoleMapping>()
+            };
+
+            var cursorMock = new Mock<IAsyncCursor<User>>();
+
+            cursorMock
+                .Setup(c => c.Current)
+                .Returns(new List<User> { user });
+
+            cursorMock
+                .SetupSequence(c => c.MoveNextAsync(It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true)
+                .ReturnsAsync(false);
+
+            _mockUserCollection
+                .Setup(c => c.FindAsync(
+                    It.IsAny<FilterDefinition<User>>(),
+                    It.IsAny<FindOptions<User, User>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(cursorMock.Object);
+
             var updateResultMock = new Mock<UpdateResult>();
+
             updateResultMock.Setup(r => r.IsAcknowledged).Returns(true);
             updateResultMock.Setup(r => r.MatchedCount).Returns(1);
             updateResultMock.Setup(r => r.ModifiedCount).Returns(1);
@@ -490,11 +522,17 @@ namespace HNTAS.Digital.Core.Tests.Services
                     It.IsAny<UpdateOptions>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(updateResultMock.Object);
-            
+
             // Act
             await _sut.UpdateUserNetwork("userId", "hnId");
+
             // Assert
-            _mockUserCollection.Verify(c => c.UpdateOneAsync(It.IsAny<FilterDefinition<User>>(), It.IsAny<UpdateDefinition<User>>(), It.IsAny<UpdateOptions>(), default), Times.Once);
+            _mockUserCollection.Verify(c => c.UpdateOneAsync(
+                It.IsAny<FilterDefinition<User>>(),
+                It.IsAny<UpdateDefinition<User>>(),
+                It.IsAny<UpdateOptions>(),
+                It.IsAny<CancellationToken>()),
+                Times.Once);
         }
     }
 }

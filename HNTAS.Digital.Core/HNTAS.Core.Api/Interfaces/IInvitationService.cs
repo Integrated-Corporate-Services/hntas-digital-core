@@ -15,7 +15,7 @@ namespace HNTAS.Core.Api.Interfaces
         Task CreateAsync(Invitation newInvitation);
         Task UpdateAsync(string id, Invitation updatedInvitation);
         //Task RemoveAsync(string id);
-        Task<List<ManagedUserResponse>> GetInvitedUsersAsRegisteredAsync(string inviterUserId);
+        Task<List<InvitedUserDetailsResponse>> GetInvitedUsersAsRegisteredAsync(string inviterUserId);
         Task<List<Invitation>> GetNetworkManagersByInviterUserId(string userId);
         Task<AcceptInvitationResult> AcceptAsync(InvitedUserRequest request);
         Task<User> CreateUser(InvitedUserRequest request, Invitation invitation,HeatNetwork heatNetwork);
@@ -34,13 +34,21 @@ namespace HNTAS.Core.Api.Interfaces
         Task<List<Invitation>> GetByEmailsAndHnIdAsync(List<string> invitedEmails, string hnId);
         Task<Invitation> GetByInvitedEmailAsync(string invitedEmailId);
         Task<Invitation> GetByInvitedEmailAndOrgAsync(string invitedEmailId, string invitedOrgId);
-        Task<(List<ManagedUserResponse> items, long totalCount)> GetInvitedUsersDdhAndContributorsAsync(string inviterOrgId, string invitedEmailId,List<string> invitedRoles, int pageNumber, int pageSize, string sortBy, string sortDirection);
+        public Task<(List<InvitedUserDetailsResponse> items, long totalCount)> GetInvitedUsersByRolesAsync(
+            string inviterOrgId,
+            string invitedEmailId,
+            List<UserRole> invitedRoles,
+            int pageNumber,
+            int pageSize,
+            string sortBy,
+            string sortDirection);
         Task<List<Invitation>> GetAcceptedInvitationsByInvitedEmail(string invitedEmail);
         Task<List<Invitation>> GetAcceptedInvitationsByInvitedEmailAndOrg(string invitedEmail, string invitedOrgId);
         Task<List<Invitation>> GetInvitedDdhAndContributorsForOrgAsync(string invitedOrgId);
 
-        Task<PagedResult<ContributorResult>> GetGroupedDdhAndContributorsByOrganisationIdAsync(
+        Task<PagedResult<GroupedUserResult>> GetGroupedUsersByOrganisationIdAsync(
            string organisationId,
+           List<UserRole> roles,
            int pageNumber,
            int pageSize,
            string? sortBy = "name",

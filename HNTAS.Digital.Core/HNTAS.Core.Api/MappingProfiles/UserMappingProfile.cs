@@ -83,7 +83,8 @@ namespace HNTAS.Core.Api.MappingProfiles
             .ForMember(dest => dest.MeteringAndMonitoringStrategy, opt => opt.MapFrom(src => src.MeteringAndMonitoringStrategy))
             .ForMember(dest => dest.AssessmentPlan, opt => opt.MapFrom(src => src.AssessmentPlan))
             .ForMember(dest => dest.DesignConstructionLog, opt => opt.MapFrom(src => src.DesignConstructionLog))
-            .ForMember(dest => dest.NetworkElements, opt => opt.MapFrom(src => src.NetworkElements));
+            .ForMember(dest => dest.NetworkElements, opt => opt.MapFrom(src => src.NetworkElements))
+            .ForMember(dest => dest.IsNetworkChangedSinceAuthenticated, opt => opt.MapFrom(src => src.IsNetworkChangedSinceAuthenticated));
 
             CreateMap<Soa, SoaResponse>()
             .ForMember(dest => dest.Status, opt => opt.MapFrom(src => src.Status.ToString()))
@@ -139,7 +140,7 @@ namespace HNTAS.Core.Api.MappingProfiles
 
             CreateMap<OrganisationDetailResult, OrganisationResponse>();
 
-            CreateMap<UserDetailsResult, ManagedUserResponse>()
+            CreateMap<UserDetailsResult, InvitedUserDetailsResponse>()
              .ForMember(dest => dest.Id, opt => opt.MapFrom(src => src.Id))
              .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.FullName))
              .ForMember(dest => dest.EmailId, opt => opt.MapFrom(src => src.EmailId))

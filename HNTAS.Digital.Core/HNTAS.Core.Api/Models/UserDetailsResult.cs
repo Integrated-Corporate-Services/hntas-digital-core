@@ -1,4 +1,5 @@
-﻿using HNTAS.Core.Api.Enums;
+﻿using HNTAS.Core.Api.Data.Models;
+using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Helpers;
 using HNTAS.Core.Api.Models.Users;
 using MongoDB.Bson;
@@ -65,6 +66,9 @@ namespace HNTAS.Core.Api.Models
         [BsonElement("hnRoleMappings")]
         public List<HnRoleMappingsUserResult>? HnRoleMappings { get; set; }
 
+        [BsonElement("roleMappings")]
+        public List<RoleMappingsUserResult>? RoleMappings { get; set; }
+
         [BsonElement("contributingOrganisations")]
         public List<string>? ContributingOrganisations { get; set; }
         [BsonElement("activeContributingOrgId")]
@@ -84,6 +88,40 @@ namespace HNTAS.Core.Api.Models
 
         [BsonElement("role")]
         public string Role { get; set; }
+    }
+
+    [ExcludeFromCodeCoverage]
+    public class RoleMappingsUserResult
+    {
+        [BsonElement("orgId")]
+        public string OrgId { get; set; } = null!;
+
+        [BsonElement("heatNetworks")]
+        public List<HeatNetworkSummaryResponse> HeatNetworks { get; set; } = new();
+
+        [BsonElement("role")]
+        public string Role { get; set; } = null!;
+    }
+
+    [ExcludeFromCodeCoverage]
+    public class HeatNetworkSummaryResponse
+    {
+        [BsonElement("hnId")]
+        public string HnId { get; set; } = string.Empty;
+
+        [BsonElement("name")]
+        public string Name { get; set; } = string.Empty;
+
+        [BsonElement("orgId")]
+        public string? OrgId { get; set; }
+
+        // Expose EC details in the response DTO
+        [BsonElement("ecDetails")]
+        public ECDetails? ECDetails { get; set; }
+
+        // Expose the structured address instead of a single location string
+        [BsonElement("address")]
+        public RegisteredAddress? Address { get; set; }
     }
 }
 

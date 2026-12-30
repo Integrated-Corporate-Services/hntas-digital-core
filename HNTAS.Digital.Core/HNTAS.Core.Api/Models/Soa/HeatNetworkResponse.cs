@@ -17,7 +17,7 @@ namespace HNTAS.Core.Api.Models.Soa
         public MainEnergyCentreStatus? MainEnergyCentreStatus { get; set; }
         public int? NoOfResponsibleCommunalBuilding { get; set; }
         public int? NoOfResponsibleDistrictNetwork { get; set; }
-        public bool HasAddressAndPostcode { get; set; }
+        public bool? HasAddressAndPostcode { get; set; }
         public ECDetails? ECDetails { get; set; } = null!;
         public RegisteredAddress? Address { get; set; }
         public string Name { get; set; } = null!;

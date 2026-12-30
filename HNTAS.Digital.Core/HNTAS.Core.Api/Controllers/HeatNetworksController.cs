@@ -1,4 +1,5 @@
 ﻿using AutoMapper;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Constants;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
@@ -309,14 +310,16 @@ namespace HNTAS.Core.Api.Controllers
         }
 
 
-
-        [HttpPost("add-heat-network")]
+        [Authorize(Policy = SecurityConstants.Policies.CanAddHeatNetwork)]
+        [HttpPost("{orgId}/add-heat-network")]
         [Consumes(MediaTypeNames.Application.Json)]
         [ProducesResponseType(typeof(HeatNetworkResponse), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<HeatNetworkResponse>> AddHeatNetwork([FromBody] HeatNetwork heatNetworkDetails)
+        public async Task<ActionResult<HeatNetworkResponse>> AddHeatNetwork(string orgId, [FromBody] HeatNetwork heatNetworkDetails)
         {
+            //orgId is passed in the route, for policy evaluation, we need to set it in the heatNetworkDetails object as well
+            heatNetworkDetails.OrgId = orgId;
 
             _logger.LogInformation(
                 "Heat network registration request received. Name={Name}, OrgId={OrgId}, CreatedBy={CreatedBy}",

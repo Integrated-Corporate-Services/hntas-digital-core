@@ -1,4 +1,5 @@
 ﻿using AutoMapper;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Controllers;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MongoDB.Driver;
 using Moq;
+using System.Security.Claims;
 
 namespace HNTAS.Digital.Core.Tests.Controllers
 {
@@ -58,9 +60,19 @@ namespace HNTAS.Digital.Core.Tests.Controllers
                 _mockConfiguration.Object
             );
 
+            var claims = new[] { new Claim(SecurityConstants.Claims.UserId, "User-123") };
+            _controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test"))
+                }
+            };
+
             _mockConfiguration
                 .Setup(c => c.GetSection("FeatureFlags:UseRoleMappings").Value)
                 .Returns("false");
+
         }
 
         #region GetUsersDetails Tests
@@ -876,7 +888,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(u => u.UpdateUserNetwork(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ContributorRole>())).Returns(Task.CompletedTask);
             _mockEmailService.Setup(e => e.TrySendOrgCreatedEmailAsync(It.IsAny<User>(), It.IsAny<Organisation>())).Returns(Task.CompletedTask);
 
-            var result = await _controller.UpdateUserAndOrgDetails("id", request);
+            var result = await _controller.UpdateUserAndOrgDetails(request);
             Assert.IsType<OkObjectResult>(result.Result);
         }
 
@@ -905,7 +917,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
             _mockUserService.Setup(u => u.UpdateUserNetwork(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<ContributorRole>())).Returns(Task.CompletedTask);
             _mockEmailService.Setup(e => e.TrySendOrgCreatedEmailAsync(It.IsAny<User>(), It.IsAny<Organisation>())).Returns(Task.CompletedTask);
 
-            var result = await _controller.UpdateUserAndOrgDetails("id", request);
+            var result = await _controller.UpdateUserAndOrgDetails(request);
             Assert.IsType<OkObjectResult>(result.Result);
         }
 
@@ -927,7 +939,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockUserService.Setup(u => u.GetByIdAsync(It.IsAny<string>())).ReturnsAsync((User)null!);            
 
-            var result = await _controller.UpdateUserAndOrgDetails("id", request);
+            var result = await _controller.UpdateUserAndOrgDetails(request);
             Assert.IsType<NotFoundResult>(result.Result);
         }
 
@@ -949,7 +961,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _mockUserService.Setup(u => u.GetByIdAsync(It.IsAny<string>())).Throws(new Exception());
 
-            var result = await _controller.UpdateUserAndOrgDetails("id", request);
+            var result = await _controller.UpdateUserAndOrgDetails(request);
             var res = Assert.IsType<ObjectResult>(result.Result);
             Assert.Equal(StatusCodes.Status500InternalServerError, res.StatusCode);
         }
@@ -972,7 +984,7 @@ namespace HNTAS.Digital.Core.Tests.Controllers
 
             _controller.ModelState.AddModelError("EmailId", "Required");
 
-            var result = await _controller.UpdateUserAndOrgDetails("id", request);
+            var result = await _controller.UpdateUserAndOrgDetails(request);
             var res = Assert.IsType<ObjectResult>(result.Result);
             Assert.IsType<ValidationProblemDetails>(res.Value);
         }

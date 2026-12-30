@@ -42,6 +42,8 @@ namespace HNTAS.Core.Api.DataMigrations
 
         private async Task CreateIndexAsync(string collectionName, string fieldName, bool unique)
         {
+            await EnsureCollectionExistsAsync(collectionName);
+
             var collection = _mongoDatabase.GetCollection<BsonDocument>(collectionName);
             var expectedName = unique ? $"{collectionName}_{fieldName}_unique" : $"{collectionName}_{fieldName}_nonunique";
 
@@ -60,6 +62,19 @@ namespace HNTAS.Core.Api.DataMigrations
                 collectionName,
                 fieldName,
                 unique);
+        }
+
+        private async Task EnsureCollectionExistsAsync(string collectionName)
+        {
+            try
+            {
+                await _mongoDatabase.CreateCollectionAsync(collectionName);
+                _logger.LogInformation("Collection '{CollectionName}' created before index creation.", collectionName);
+            }
+            catch (MongoCommandException ex) when (ex.Code == 48 || ex.CodeName == "NamespaceExists")
+            {
+                _logger.LogDebug("Collection '{CollectionName}' already exists.", collectionName);
+            }
         }
     }
 }

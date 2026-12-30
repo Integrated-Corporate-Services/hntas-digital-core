@@ -1,5 +1,6 @@
 using AutoMapper.Internal;
 using FluentValidation;
+using HNTAS.Core.Api.Authorization;
 using HNTAS.Core.Api.Configuration;
 using HNTAS.Core.Api.DataMigrations;
 using HNTAS.Core.Api.Interfaces;
@@ -14,8 +15,10 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using MongoDB.Driver;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -80,46 +83,83 @@ builder.Services
 
         OnTokenValidated = async context =>
         {
-            var oneLoginId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var principal = context.Principal;
+
+            var userId = principal?.FindFirst(SecurityConstants.Claims.UserId)?.Value;
+
+            var oneLoginId = principal?
+                .FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
             if (string.IsNullOrWhiteSpace(oneLoginId))
             {
-                context.Fail("Missing sub claim.");
+                context.Fail("Missing One Login ID claim.");
+                return;
             }
 
-            //Todo: Add roles and other claims to the identity
-            //var userService = context.HttpContext.RequestServices.GetRequiredService<IUserService>();
+            // Allow unregistered users through for registration journeys.
+            if (string.IsNullOrWhiteSpace(userId))
+                return;
 
-            //var user = await userService.GetByUserOneLoginIdAsync(oneLoginId);
+            var userService = context.HttpContext.RequestServices
+                .GetRequiredService<IUserService>();
 
-            // Allow unregistered users through for registration journeys
-            //if (user == null)
-            //{
-            //    return;
-            //}
+            var user = await userService.GetByIdAsync(userId);
 
-            //foreach (var role in user.Roles)
-            //{
-            //    identity.AddClaim(
-            //    new Claim(ClaimTypes.Role, role.ToString()));
-            //}
+            if (user == null)
+            {
+                context.Fail("User not found.");
+                return;
+            }
 
-            //if (!string.IsNullOrEmpty(user.OrgId))
-            //{
-            //    identity.AddClaim(
-            //    new Claim("OrgId", user.OrgId));
-            //}
+            // Replace OneLoginId with your actual user property.
+            if (!string.Equals(
+                user.OneLoginId,
+                oneLoginId,
+                StringComparison.Ordinal))
+            {
+                context.Fail("One Login ID mismatch.");
+                return;
+            }
 
-            //if (!string.IsNullOrEmpty(user.Id))
-            //{
-            //    identity.AddClaim(
-            //    new Claim("UserId", user.Id));
-            //}
+            var identity = principal?.Identity as ClaimsIdentity;
 
-            return;
+            if (identity == null)
+            {
+                context.Fail("Invalid claims identity.");
+                return;
+            }
 
+            var hasRoleMappings = user.RoleMappings?.Any() == true;
+            var hasLegacyData = (user.Roles?.Any() == true) || (user.HnRoleMappings?.Any() == true);
 
-           
+            if (hasRoleMappings)
+            {
+                foreach (var mapping in user.RoleMappings!)
+                {
+                    var roleMappingClaim = new
+                    {
+                        mapping.OrgId,
+                        mapping.HnId,
+                        Role = mapping.Role.ToString()
+                    };
+
+                    identity.AddClaim(new Claim(
+                        SecurityConstants.Claims.RoleMapping,
+                        JsonSerializer.Serialize(roleMappingClaim)));
+                }
+
+                identity.AddClaim(new Claim(SecurityConstants.Claims.AuthorizationModel, SecurityConstants.AuthorizationModels.RoleMappings));
+            }
+            else if (!hasLegacyData && builder.Configuration.GetValue<bool>("FeatureFlags:UseRoleMappings"))
+            {
+                // Existing user with no RoleMappings and no legacy roles/HN mappings
+                identity.AddClaim(new Claim(SecurityConstants.Claims.AuthorizationModel, SecurityConstants.AuthorizationModels.RoleMappings));
+            }
+            else
+            {
+                // Legacy user: skip RoleMapping claims for now
+                identity.AddClaim(new Claim(SecurityConstants.Claims.AuthorizationModel, SecurityConstants.AuthorizationModels.Legacy));
+            }
         },
 
         OnChallenge = context =>
@@ -168,8 +208,12 @@ builder.Services.AddScoped<IArmsPowerBiService, ArmsPowerBiService>();
 builder.Services.AddSingleton<IUnitService, UnitService>();
 builder.Services.AddSingleton<IFuelTypeService, FuelTypeService>();
 builder.Services.AddSingleton<IHeatRecoverySourceService, HeatRecoverySourceService>();
+builder.Services.AddHttpContextAccessor();
+// Custom authorization logic for role-based access control, policies, and handlers
+builder.Services.AddApplicationAuthorization();
 
 //Data Migrations
+builder.Services.AddScoped<IDataMigration, CreateMongoIndexes>();
 builder.Services.AddScoped<IDataMigration, SeedCountriesAndTerritories>();
 builder.Services.AddScoped<IDataMigration, SeedFuelTypes>();
 builder.Services.AddScoped<IDataMigration, SeedHeatRecoverySources>();
@@ -373,7 +417,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
+if (builder.Environment.EnvironmentName == "Local")
 {
     app.MapOpenApi();
 
@@ -391,3 +435,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+[ExcludeFromCodeCoverage]
+public partial class Program { }

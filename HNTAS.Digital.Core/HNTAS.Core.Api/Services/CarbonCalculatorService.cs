@@ -20,25 +20,13 @@ namespace HNTAS.Core.Api.Services
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<CarbonCalculatorService> _logger;
         private readonly string API_TOKEN;
-
         public readonly IMongoCollection<HnCarbonCalculation> _hnCarbonCalculationsCollection;
-
-        public CarbonCalculatorService(IHttpClientFactory httpClientFactory, IOptions<AWSDocDbSettings> dbSettings, ILogger<CarbonCalculatorService> logger)
+        public CarbonCalculatorService(IHttpClientFactory httpClientFactory, IOptions<AWSDocDbSettings> dbSettings, IMongoDatabase mongoDatabase, ILogger<CarbonCalculatorService> logger)
         {
-            API_TOKEN = Environment.GetEnvironmentVariable("HEATNETWORK_CARBON_API_TOKEN") ?? throw new ArgumentNullException("HEATNETWORK_CARBON_API_TOKEN environment variable is not set.");
+             API_TOKEN = Environment.GetEnvironmentVariable("HEATNETWORK_CARBON_API_TOKEN") ?? throw new ArgumentNullException("HEATNETWORK_CARBON_API_TOKEN environment variable is not set.");
             _httpClientFactory = httpClientFactory ?? throw new ArgumentNullException(nameof(httpClientFactory));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            var connectionString = Environment.GetEnvironmentVariable("DOCUMENT_DB_CONNECTION_STRING");
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                throw new InvalidOperationException("MongoDB connection string is not configured. Set 'DOCUMENT_DB_CONNECTION_STRING' environment variable.");
-            }
-
-            _logger.LogInformation("Initializing UserService with connection string: {ConnectionString}", connectionString);
-
-            var mongoClient = new MongoClient(connectionString);
-            var mongoDatabase = mongoClient.GetDatabase(dbSettings.Value.DatabaseName);
-
+            _logger = logger;
+            _logger.LogInformation("CarbonCalculatorService initialized via Dependency Injection.");
             _hnCarbonCalculationsCollection = mongoDatabase.GetCollection<HnCarbonCalculation>(dbSettings.Value.HnCarbonCalculationsCollectionName);
         }
 

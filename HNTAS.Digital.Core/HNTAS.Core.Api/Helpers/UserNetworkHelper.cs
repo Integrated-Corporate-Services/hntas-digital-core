@@ -11,12 +11,32 @@ namespace HNTAS.Core.Api.Helpers
             UserRole.NetworkManager
         };
 
-        public static List<HeatNetworkUserResponse> GetAuthorizedNetworks(UserDetailsResult userDetails)
+        public static List<HeatNetworkUserResponse> GetAuthorizedNetworks(
+            UserDetailsResult userDetails)
         {
-            if (userDetails == null) return new List<HeatNetworkUserResponse>();
+            if (userDetails == null)
+                return new List<HeatNetworkUserResponse>();
 
-            // 1. Specific Mappings (Highest Priority)
-            // If they are specifically assigned to networks, return those.
+            // 1. New RoleMappings model
+            if (userDetails.RoleMappings?.Any() == true)
+            {
+                return userDetails.RoleMappings
+                    .Where(r => r.HeatNetworks != null)
+                    .SelectMany(r => r.HeatNetworks.Select(hn => new HeatNetworkUserResponse
+                    {
+                        HnId = hn.HnId,
+                        Name = hn.Name,
+                        Role = r.Role,
+                        OrgId = r.OrgId,
+                        ECDetails = hn.ECDetails,
+                        Address = hn.Address
+                    }))
+                    .GroupBy(hn => hn.HnId)
+                    .Select(g => g.First())
+                    .ToList();
+            }
+
+            // 2. Legacy HnRoleMappings
             if (userDetails.HnRoleMappings?.Count > 0)
             {
                 return userDetails.HnRoleMappings
@@ -33,15 +53,16 @@ namespace HNTAS.Core.Api.Helpers
                     .ToList();
             }
 
-            // 2. Full Access Check (RP or Network Manager)
-            bool hasFullAccess = userDetails.Roles?.Any(r => RolesGrantingFullAccess.Contains(r)) ?? false;
+            // 3. Legacy full access (RP or Network Manager)
+            bool hasFullAccess = userDetails.Roles?
+                .Any(r => RolesGrantingFullAccess.Contains(r)) ?? false;
 
             if (hasFullAccess && userDetails.Organisation?.HeatNetworks != null)
             {
                 return userDetails.Organisation.HeatNetworks.ToList();
             }
 
-            // 3. Fallback: No access or no networks found
+            // 4. No access or no networks found
             return new List<HeatNetworkUserResponse>();
         }
     }

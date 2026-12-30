@@ -1,4 +1,6 @@
 ﻿using AutoMapper;
+using HNTAS.Core.Api.Authorization;
+using HNTAS.Core.Api.Authorization.Helpers;
 using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Enums;
 using HNTAS.Core.Api.Extensions;
@@ -10,6 +12,7 @@ using HNTAS.Core.Api.Models.Users;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Net.Mime;
+using System.Security.Claims;
 
 namespace HNTAS.Core.Api.Controllers
 {
@@ -27,6 +30,7 @@ namespace HNTAS.Core.Api.Controllers
         private readonly IOrganisationService _organisationService;
         private readonly INotificationHistoryService _notificationHistoryService;
         private readonly IMapper _mapper;
+        private readonly IAuthorizationService _authorizationService;
 
 
         public InvitationsController(
@@ -38,7 +42,8 @@ namespace HNTAS.Core.Api.Controllers
             IHeatNetworkService hnService,
             IMapper mapper,
             IOrganisationService organisationService,
-            INotificationHistoryService notificationHistoryService)
+            INotificationHistoryService notificationHistoryService,
+            IAuthorizationService authorizationService)
         {
             _userService = userService;
             _invitationService = invitationService;
@@ -49,6 +54,7 @@ namespace HNTAS.Core.Api.Controllers
             _mapper = mapper;
             _organisationService = organisationService;
             _notificationHistoryService = notificationHistoryService;
+            _authorizationService = authorizationService;
         }
 
         /// <summary>
@@ -82,24 +88,38 @@ namespace HNTAS.Core.Api.Controllers
         /// <summary>
         /// Updates New User Invitation in the User object
         /// </summary>
-        /// <param name="id"></param>
         /// <param name="request"></param>
         /// <returns>204 when the update is successful</returns>
-        [HttpPost("{id:length(24)}/add-user-invitation")]
+        [HttpPost("add-user-invitation")]
         [Consumes(MediaTypeNames.Application.Json)]
         [ProducesResponseType(typeof(string), StatusCodes.Status201Created)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult> AddUserInvitation(string id, [FromBody] AddInvitationRequest request)
+        public async Task<ActionResult> AddUserInvitation([FromBody] AddInvitationRequest request)
         {
+            //get the userId from the claims
+            var userId = User.FindFirstValue(SecurityConstants.Claims.UserId);
 
             if (!ModelState.IsValid)
             {
                 _logger.LogWarning("Invalid invitation data for user ID: {UserId}. Errors: {Errors}",
-                    id.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+                    userId.ToSafeLog(), string.Join("; ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
                 return ValidationProblem(ModelState);
             }
+
+            var resource = new InvitationAuthorizationResource(
+                OrgId: request.OrgId,
+                HnId: request.HnId,
+                InvitedRoles: request.ContributorRoles);
+
+            var authResult = await _authorizationService.AuthorizeAsync(
+                User,
+                resource,
+                SecurityConstants.Policies.CanAddInvitation);
+
+            if (!authResult.Succeeded)
+                return Forbid();
 
             try
             {
@@ -121,10 +141,10 @@ namespace HNTAS.Core.Api.Controllers
                     }
                 }
 
-                var existingUser = await _userService.GetUserWithDetailsAsync(id);
+                var existingUser = await _userService.GetUserWithDetailsAsync(userId);
                 if (existingUser == null)
                 {
-                    _logger.LogWarning("User with ID {UserId} not found for invitation update.", id.ToSafeLog());
+                    _logger.LogWarning("User with ID {UserId} not found for invitation update.", userId.ToSafeLog());
                     return NotFound();
                 }
 
@@ -149,7 +169,7 @@ namespace HNTAS.Core.Api.Controllers
 
                 await _invitationService.CreateAsync(newInvitation); // Save the invitation to its collection
 
-                _logger.LogInformation("Invitation sent by user {UserId}. New invitation ID: {InvitationId}", id.ToSafeLog(), newInvitation.Id);
+                _logger.LogInformation("Invitation sent by user {UserId}. New invitation ID: {InvitationId}", userId.ToSafeLog(), newInvitation.Id);
 
 
                 if (request.ReplacedUserId != null && !(request.RolesToReplace.Contains(ContributorRole.ResponsibleParty)
@@ -178,7 +198,7 @@ namespace HNTAS.Core.Api.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "An error occurred while creating an invitation for user with ID: {UserId}", id.ToSafeLog());
+                _logger.LogError(ex, "An error occurred while creating an invitation for user with ID: {UserId}", userId.ToSafeLog());
                 return StatusCode(StatusCodes.Status500InternalServerError, "An unexpected error occurred while creating the invitation.");
             }
         }
@@ -335,16 +355,41 @@ namespace HNTAS.Core.Api.Controllers
             return Ok(invitation);
         }
 
-        [HttpGet("organisations/{organisationId}/contributors")]
-        [ProducesResponseType(typeof(PagedResult<ContributorResult>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetGroupedDdhAndContributorsByOrganisationId(string organisationId,
-        [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string sortBy = "name",
-        [FromQuery] string sortDirection = "asc")
+        [HttpGet("organisations/{organisationId}/users")]
+        [ProducesResponseType(typeof(PagedResult<GroupedUserResult>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetGroupedUsersByOrganisationId(
+          string organisationId,
+          [FromQuery(Name = "roles")] string[] roles,
+          [FromQuery] int pageNumber = 1,
+          [FromQuery] int pageSize = 20,
+          [FromQuery] string sortBy = "name",
+          [FromQuery] string sortDirection = "asc")
         {
-            var result = await _invitationService.GetGroupedDdhAndContributorsByOrganisationIdAsync(
+            if (roles == null || roles.Length == 0)
+            {
+                return BadRequest("At least one user role must be provided.");
+            }
+
+            var parsedRoles = new List<UserRole>();
+
+            foreach (var role in roles.SelectMany(r => r.Split(',', StringSplitOptions.TrimEntries)))
+            {
+                if (string.IsNullOrWhiteSpace(role) ||
+                    !Enum.TryParse<UserRole>(role, true, out var parsedRole) ||
+                    !Enum.IsDefined(typeof(UserRole), parsedRole))
+                {
+                    return BadRequest($"Invalid user role: {role}");
+                }
+
+                if (!parsedRoles.Contains(parsedRole))
+                {
+                    parsedRoles.Add(parsedRole);
+                }
+            }
+
+            var result = await _invitationService.GetGroupedUsersByOrganisationIdAsync(
                 organisationId,
+                parsedRoles,
                 pageNumber,
                 pageSize,
                 sortBy,

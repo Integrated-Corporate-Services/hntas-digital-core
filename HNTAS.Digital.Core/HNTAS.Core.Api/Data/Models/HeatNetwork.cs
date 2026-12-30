@@ -48,7 +48,7 @@ namespace HNTAS.Core.Api.Data.Models
 
         [BsonElement("hasAddressAndPostcode")]
         [BsonRepresentation(BsonType.String)]
-        public bool HasAddressAndPostcode { get; set; }
+        public bool? HasAddressAndPostcode { get; set; }
 
         [BsonElement("address")]
         public RegisteredAddress? Address { get; set; }

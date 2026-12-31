@@ -1,4 +1,4 @@
-﻿using HNTAS.Core.Api.Data.Models;
+using HNTAS.Core.Api.Data.Models;
 using HNTAS.Core.Api.Interfaces;
 using HNTAS.Core.Api.Models;
 using HNTAS.Core.Api.Models.Ofgem;
@@ -120,8 +120,10 @@ namespace HNTAS.Core.Api.Services
         {
             // Check with user id
             var user = await _userService.GetByEmailAsync(row.EmailId.ToLower());
+            // check if the RoleMapping contains ResponsiblieParty role for the user as per user.OrgId
+            var isUserResponsibleParty = user != null && ((user.Roles !=null && user.Roles.Contains(Enums.UserRole.ResponsibleParty)) || (user.RoleMappings != null && user.RoleMappings.Any(rm => rm.Role == Enums.UserRole.ResponsibleParty && rm.OrgId == user.OrgId)));
             // User exists and has RP role
-            if (user != null && user.Roles.Contains(Enums.UserRole.ResponsibleParty))
+            if (isUserResponsibleParty)
             {
                 // Get org details for the user
                 var userOrgDetails = await _organisationService.GetByOrgIdAsync(user.OrgId!);

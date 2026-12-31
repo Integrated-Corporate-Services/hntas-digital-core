@@ -121,7 +121,7 @@ namespace HNTAS.Core.Api.Services
             // Check with user id
             var user = await _userService.GetByEmailAsync(row.EmailId.ToLower());
             // check if the RoleMapping contains ResponsiblieParty role for the user as per user.OrgId
-            var isUserResponsibleParty = user != null && user.RoleMappings != null && user.RoleMappings.Any(rm => rm.Role == Enums.UserRole.ResponsibleParty && rm.OrgId == user.OrgId);
+            var isUserResponsibleParty = user != null && ((user.Roles !=null && user.Roles.Contains(Enums.UserRole.ResponsibleParty)) || (user.RoleMappings != null && user.RoleMappings.Any(rm => rm.Role == Enums.UserRole.ResponsibleParty && rm.OrgId == user.OrgId)));
             // User exists and has RP role
             if (isUserResponsibleParty)
             {

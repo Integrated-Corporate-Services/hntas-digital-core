@@ -34,8 +34,7 @@ namespace HNTAS.Core.Api.DataMigrations
             await CreateIndexAsync(_dbSettings.KPI_ConfigurationsCollectionName, "networkId", unique: true);
             await CreateIndexAsync(_dbSettings.OrganisationsCollectionName, "orgId", unique: true);
             await CreateIndexAsync(_dbSettings.NotificationHistoryCollectionName, "actorsId", unique: false);
-            await CreateIndexAsync(_dbSettings.UsersCollectionName, "emailId", unique: true);
-            await CreateIndexAsync(_dbSettings.AssessorsCollectionName, "email", unique: true);
+            await CreateIndexAsync(_dbSettings.UsersCollectionName, "emailId", unique: true);            
 
             _logger.LogInformation("MongoDB index creation migration completed.");
         }
